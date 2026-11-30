@@ -25,8 +25,9 @@ uv --directory backend run ruff check . && npm --prefix web run lint   # 린트
 uv --directory backend run mypy && npm --prefix web run typecheck      # 타입 검사
 npm --prefix web run build                                             # 빌드
 docker compose up -d --build                                           # 상시 구동 (.env 필요)
+npm --prefix studio run render -- --short <id> --api http://localhost:5173  # 쇼츠 렌더(reviewed 이상, 음성 없으면 --no-patch)
 ```
-턴 종료 전 자동 검증: `.claude/verify.json` (ruff·mypy·oxlint·tsc)
+턴 종료 전 자동 검증: `.claude/verify.json` (ruff·mypy·oxlint·web/studio tsc)
 
 ## 구조 (코드에서 안 보이는 것만)
 - 원본 디자인: claude.ai 아티팩트 "뉴스 신호 파이프라인" (HTxcSFSJvSD3sk37VrrxDD)
@@ -41,7 +42,8 @@ docker compose up -d --build                                           # 상시 
 - 기사·README 본문은 외부 입력이라 프롬프트 인젝션 가능: 데이터 블록으로 감싸고 출력은 JSON 스키마로 검증한다.
 - GitHub 트렌딩은 공식 API가 없다(페이지 파싱). Reddit은 RSS로 시작. 소스별 이용약관·rate limit은 구현 시 공식 문서로 확인한다.
 - 상시 구동: 잠자기 해제, Docker 자동 시작, DB 일일 백업이 필요하다.
+- web 은 쇼츠 미리보기로 `studio/src` 를 import 한다: 로컬 typecheck·build 전에 `npm --prefix studio ci`, Docker 웹 빌드는 레포 루트 컨텍스트.
 
 ## 현재 단계
-- 지금: MVP + 지식그래프 1단계 완료, LLM 보강 동작 중(Haiku 5.5). 임시로 MacBook에서 docker compose 상시 구동 중. 상시 구동 기기는 Windows 데스크탑으로 이전 예정
-- 다음: ① Windows 데스크탑 이전(docs/deploy-windows.md, 사용자가 직접 진행) 뒤 Mac 스택 내리기 ② eval 라벨 50건으로 점수·분류 검증 ③ 근접 중복 임계값(0.82) 실데이터 튜닝 ④ Reddit 수집(OAuth 필요 여부) ⑤ 지식그래프 2단계(관계 종류)
+- 지금: MVP·지식그래프 1단계·분류 v2·대시보드 D·쇼츠 0단계 완료. 임시로 MacBook에서 docker compose 상시 구동 중(Windows 데스크탑으로 이전 예정)
+- 다음: ⓪ 쇼츠 #1 완성(진짜 my_take·녹음·최종 렌더) ① Windows 데스크탑 이전(docs/deploy-windows.md, 사용자가 직접 진행) 뒤 Mac 스택 내리기 ② eval 라벨 50건으로 점수·분류 검증 ③ 근접 중복 임계값(0.82) 실데이터 튜닝 ④ Reddit 수집(OAuth 필요 여부) ⑤ 지식그래프 2단계(관계 종류)
