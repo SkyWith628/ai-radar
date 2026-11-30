@@ -2,10 +2,17 @@
 import type {
   AskIn,
   AskOut,
+  EntityDetailOut,
+  EntityKind,
+  EntityOut,
   FeedbackIn,
+  GraphOut,
   ItemOut,
   ItemPage,
+  MergeIn,
+  MergeSuggestionOut,
   SourceId,
+  SplitAliasIn,
   SourceStat,
   StatsOut,
   SurgeOut,
@@ -83,6 +90,16 @@ export interface ItemQuery {
   since_hours?: number | null
 }
 
+export interface GraphQuery {
+  days?: number // 기본 7
+  topic?: TopicId | null
+  kind?: EntityKind | null
+  min_npmi?: number // 기본 0.1
+  min_count?: number // 기본 2
+  limit?: number // 기본 200
+  center?: number | null
+}
+
 export const api = {
   health: (signal?: AbortSignal) => request<{ status: string }>('/health', { signal }),
   stages: (signal?: AbortSignal) => request<string[]>('/stages', { signal }),
@@ -96,6 +113,14 @@ export const api = {
   feedback: (body: FeedbackIn) => request<void>('/feedback', { method: 'POST', body: JSON.stringify(body) }),
   ask: (body: AskIn, signal?: AbortSignal) =>
     request<AskOut>('/ask', { method: 'POST', body: JSON.stringify(body), signal }),
+  graph: (q: GraphQuery = {}, signal?: AbortSignal) => request<GraphOut>(`/graph${qs({ ...q })}`, { signal }),
+  entity: (id: number, days = 30, signal?: AbortSignal) =>
+    request<EntityDetailOut>(`/entities/${id}${qs({ days })}`, { signal }),
+  mergeSuggestions: (limit = 20, signal?: AbortSignal) =>
+    request<MergeSuggestionOut[]>(`/entities/merge-suggestions${qs({ limit })}`, { signal }),
+  mergeEntities: (body: MergeIn) => request<EntityOut>('/entities/merge', { method: 'POST', body: JSON.stringify(body) }),
+  splitAlias: (id: number, body: SplitAliasIn) =>
+    request<EntityOut>(`/entities/${id}/split-alias`, { method: 'POST', body: JSON.stringify(body) }),
 }
 
 /** SSE 주소. after_id 이후 이벤트만 받는다. */

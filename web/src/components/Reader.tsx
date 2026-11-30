@@ -34,6 +34,7 @@ interface Props {
   mock: boolean
   now: number
   emptyText: string
+  onEntity: (name: string) => void
 }
 
 /** 리더(한 줄씩 읽기) + 주제 표 + 단어→주제 연결선 */
@@ -99,7 +100,9 @@ export function Reader(p: Props) {
             </div>
             <div className="headline">{cur.title}</div>
             <div className="ents">
-              {cur.entities.length ? cur.entities.map((e) => <span key={e} className="ent"><b>●</b> {e}</span>) : <span>인식된 엔티티 없음</span>}
+              {cur.entities.length ? cur.entities.map((e) => (
+                <button type="button" key={e} className="ent ent-btn" title={`GRAPH에서 “${e}” 보기`} onClick={() => p.onEntity(e)}><b>●</b> {e}</button>
+              )) : <span>인식된 엔티티 없음</span>}
               {metrics.map(([k, v]) => (
                 <span key={k} className="ent metric">{metricUnit(k).trim()} {v.toLocaleString()} <i>{k}</i></span>
               ))}

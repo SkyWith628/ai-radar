@@ -25,6 +25,7 @@ interface Props {
   onPick: (item: ItemOut) => void
   onPickId: (id: number) => void
   onAsk: (q: string) => void
+  onEntity: (name: string) => void
   now: number
 }
 
@@ -120,6 +121,7 @@ export function RadarView(p: Props) {
           mock={mock}
           now={p.now}
           emptyText={emptyText}
+          onEntity={p.onEntity}
         />
 
         <aside className="right">

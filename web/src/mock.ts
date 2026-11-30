@@ -1,7 +1,24 @@
 // 예시 데이터: 레포·모델·논문·수치는 모두 지어낸 것이다. API 가 없거나 비어 있을 때만 쓴다.
 // 화면은 API 응답과 같은 모양(ItemOut 등)만 다루므로, 여기서 계약 모양으로 바꿔 내보낸다.
 import { SOURCES, TOPIC_IDS } from './topics'
-import type { ItemKind, ItemOut, LinkOut, SourceId, SourceStat, StatsOut, SurgeOut, TopicId, TrendOut } from './types'
+import type {
+  EntityDetailOut,
+  EntityKind,
+  EntityOut,
+  GraphEdge,
+  GraphNode,
+  GraphOut,
+  ItemKind,
+  ItemOut,
+  LinkOut,
+  MergeSuggestionOut,
+  SourceId,
+  SourceStat,
+  StatsOut,
+  SurgeOut,
+  TopicId,
+  TrendOut,
+} from './types'
 
 interface RawItem {
   id: string
@@ -180,4 +197,176 @@ export const MOCK_STATS: StatsOut = {
   failed: 6,
   notable_24h: MOCK_ITEMS.filter((i) => (i.score?.overall ?? 0) >= 0.7).length,
   llm_enabled: false,
+}
+
+// ── 지식그래프 예시: 이름·관계·수치는 모두 지어낸 것이다. id 는 실데이터와 겹치지 않게 9001부터. ──
+
+type T = Partial<Record<TopicId, number>>
+// [이름, 종류, 30일 언급 수, 주제 분포, 48시간 안 첫 등장, 24시간 증가량, 최근 7일에도 언급]
+type RawNode = [string, EntityKind, number, T, boolean, number | null, boolean]
+
+const RAW_NODES: RawNode[] = [
+  ['loomwork', 'repo', 24, { AGENT: 14, TOOL: 6, RAG: 2 }, true, 2140, true],
+  ['LoomWork Runtime', 'unknown', 3, { AGENT: 3 }, true, null, true],
+  ['MCP', 'unknown', 31, { AGENT: 18, TOOL: 10 }, false, null, true],
+  ['mcp-shelf', 'repo', 6, { TOOL: 4, AGENT: 2 }, false, 180, true],
+  ['Halcyon-9B', 'model', 19, { MODEL: 12, SERVE: 5 }, true, 18400, true],
+  ['Halcyon 9B Instruct', 'model', 4, { MODEL: 4 }, true, null, true],
+  ['Corvid-1.5B', 'model', 11, { MODEL: 7, SERVE: 3 }, false, 5200, true],
+  ['swiftserve', 'repo', 17, { SERVE: 13, TOOL: 3 }, false, 640, true],
+  ['kvpool', 'repo', 7, { SERVE: 7 }, false, 95, true],
+  ['quantlet', 'repo', 9, { SERVE: 6, MODEL: 2 }, false, 120, false],
+  ['tidyrag', 'repo', 13, { RAG: 11, TOOL: 2 }, false, 410, true],
+  ['shardsearch', 'repo', 8, { RAG: 7 }, false, 60, false],
+  ['Rerank-Lite', 'model', 6, { RAG: 6 }, false, 900, true],
+  ['Long-Context RAG Revisited', 'paper', 5, { RAG: 5 }, true, null, true],
+  ['Embedding Drift in Production', 'paper', 3, { RAG: 3 }, false, null, false],
+  ['pixelmint-seg', 'repo', 8, { CV: 7, SERVE: 1 }, false, 220, true],
+  ['Glimmer-V', 'model', 10, { CV: 8, MODEL: 2 }, false, 3100, true],
+  ['Framewise Distillation', 'paper', 4, { CV: 4 }, false, null, false],
+  ['Agent Safety Eval Draft', 'paper', 9, { POLICY: 7, AGENT: 2 }, true, null, true],
+  ['Open Weights Charter', 'unknown', 5, { POLICY: 5 }, false, null, false],
+  ['Northwind Labs', 'unknown', 14, { MODEL: 6, POLICY: 4, AGENT: 4 }, false, null, true],
+  ['Bluefin AI', 'unknown', 12, { MODEL: 7, SERVE: 3, CV: 2 }, false, null, true],
+  ['taskweave', 'repo', 10, { AGENT: 8, TOOL: 2 }, false, 330, true],
+  ['planbench', 'paper', 6, { AGENT: 6 }, false, null, false],
+  ['toolsmith-cli', 'repo', 7, { TOOL: 7 }, true, 410, true],
+  ['pyprobe', 'repo', 4, { TOOL: 4 }, false, 30, false],
+  ['Apache-2.0', 'unknown', 8, { POLICY: 3, TOOL: 5 }, false, null, true],
+  ['Mirth-34B', 'model', 9, { MODEL: 9 }, false, 1200, false],
+  ['tokenferry', 'repo', 5, { SERVE: 4, TOOL: 1 }, true, 260, true],
+  ['ChunkCraft', 'repo', 6, { RAG: 5, TOOL: 1 }, false, 140, true],
+]
+
+// [a, b, NPMI, 함께 나온 사건 수]
+const RAW_EDGES: [string, string, number, number][] = [
+  ['loomwork', 'MCP', 0.72, 9], ['loomwork', 'LoomWork Runtime', 0.81, 3], ['loomwork', 'taskweave', 0.41, 4],
+  ['loomwork', 'Apache-2.0', 0.33, 3], ['loomwork', 'tidyrag', 0.22, 2], ['loomwork', 'Northwind Labs', 0.18, 2],
+  ['MCP', 'mcp-shelf', 0.66, 5], ['MCP', 'taskweave', 0.48, 5], ['MCP', 'toolsmith-cli', 0.39, 3],
+  ['MCP', 'Agent Safety Eval Draft', 0.27, 3], ['MCP', 'LoomWork Runtime', 0.35, 2], ['mcp-shelf', 'toolsmith-cli', 0.44, 2],
+  ['Halcyon-9B', 'Halcyon 9B Instruct', 0.84, 4], ['Halcyon-9B', 'Bluefin AI', 0.62, 7], ['Halcyon-9B', 'quantlet', 0.37, 3],
+  ['Halcyon-9B', 'swiftserve', 0.31, 4], ['Halcyon-9B', 'Corvid-1.5B', 0.24, 3], ['Halcyon-9B', 'MCP', 0.15, 2],
+  ['Corvid-1.5B', 'Northwind Labs', 0.58, 5], ['Corvid-1.5B', 'quantlet', 0.42, 3], ['Corvid-1.5B', 'tokenferry', 0.29, 2],
+  ['swiftserve', 'kvpool', 0.69, 5], ['swiftserve', 'quantlet', 0.46, 4], ['swiftserve', 'tokenferry', 0.38, 3],
+  ['swiftserve', 'Mirth-34B', 0.26, 2], ['kvpool', 'tokenferry', 0.33, 2], ['tidyrag', 'shardsearch', 0.57, 4],
+  ['tidyrag', 'Rerank-Lite', 0.61, 5], ['tidyrag', 'ChunkCraft', 0.49, 3], ['tidyrag', 'Long-Context RAG Revisited', 0.35, 2],
+  ['Rerank-Lite', 'Long-Context RAG Revisited', 0.52, 3], ['shardsearch', 'Embedding Drift in Production', 0.44, 2],
+  ['ChunkCraft', 'Embedding Drift in Production', 0.28, 2], ['Rerank-Lite', 'Bluefin AI', 0.21, 2],
+  ['pixelmint-seg', 'Glimmer-V', 0.63, 4], ['pixelmint-seg', 'Framewise Distillation', 0.47, 2], ['Glimmer-V', 'Bluefin AI', 0.55, 5],
+  ['Glimmer-V', 'Framewise Distillation', 0.39, 2], ['pixelmint-seg', 'quantlet', 0.19, 2],
+  ['Agent Safety Eval Draft', 'Northwind Labs', 0.53, 4], ['Agent Safety Eval Draft', 'Open Weights Charter', 0.46, 3],
+  ['Agent Safety Eval Draft', 'planbench', 0.31, 2], ['Open Weights Charter', 'Apache-2.0', 0.43, 3],
+  ['Open Weights Charter', 'Mirth-34B', 0.34, 2], ['Northwind Labs', 'Mirth-34B', 0.64, 5], ['Northwind Labs', 'Bluefin AI', 0.12, 2],
+  ['taskweave', 'planbench', 0.51, 3], ['taskweave', 'toolsmith-cli', 0.27, 2], ['toolsmith-cli', 'pyprobe', 0.48, 2],
+  ['pyprobe', 'Apache-2.0', 0.22, 2], ['Mirth-34B', 'Halcyon-9B', 0.17, 2], ['tokenferry', 'toolsmith-cli', 0.2, 2],
+]
+
+const MOCK_ID0 = 9001
+const mockIdOf = new Map(RAW_NODES.map((n, k) => [n[0], MOCK_ID0 + k]))
+const idOf = (name: string): number => {
+  const id = mockIdOf.get(name)
+  if (id === undefined) throw new Error(`mock graph: unknown node ${name}`)
+  return id
+}
+
+const ALL_NODES: (GraphNode & { recent: boolean })[] = RAW_NODES.map(([name, kind, mentions, topics, isNew, surge, recent], k) => ({
+  id: MOCK_ID0 + k,
+  name,
+  kind,
+  mentions,
+  topics,
+  is_new: isNew,
+  surge,
+  recent,
+}))
+
+const ALL_EDGES: GraphEdge[] = RAW_EDGES.map(([a, b, weight, count]) => ({ source: idOf(a), target: idOf(b), weight, count }))
+
+export interface MockGraphFilter {
+  days: number
+  topic: TopicId | null
+  kind: EntityKind | null
+  minNpmi: number
+}
+
+/** /graph 와 같은 모양의 예시 그래프. 필터는 화면에서 흉내만 낸다. */
+export function mockGraph(f: MockGraphFilter): GraphOut {
+  const short = f.days <= 7
+  const nodes: GraphNode[] = ALL_NODES.filter(
+    (n) => (!short || n.recent) && (!f.kind || n.kind === f.kind) && (!f.topic || (n.topics[f.topic] ?? 0) > 0),
+  ).map(({ recent: _recent, ...n }) => (short ? { ...n, mentions: Math.max(1, Math.round(n.mentions * 0.45)) } : n))
+  const ids = new Set(nodes.map((n) => n.id))
+  const edges = ALL_EDGES.filter((e) => e.weight >= f.minNpmi && ids.has(e.source) && ids.has(e.target)).map((e) =>
+    short ? { ...e, count: Math.max(1, Math.round(e.count * 0.5)) } : e,
+  )
+  return { nodes, edges, days: f.days, total_entities: ALL_NODES.length }
+}
+
+const MOCK_ALIASES: Record<string, string[]> = {
+  loomwork: ['loomwork', 'Loomwork', 'loom-work'],
+  MCP: ['MCP', 'Model Context Protocol'],
+  'Halcyon-9B': ['Halcyon-9B', 'halcyon 9b'],
+  swiftserve: ['swiftserve', 'SwiftServe'],
+  tidyrag: ['tidyrag', 'TidyRAG'],
+}
+
+function mockEntity(n: GraphNode, k: number): EntityOut {
+  return {
+    id: n.id,
+    name: n.name,
+    kind: n.kind,
+    entity_key: n.kind === 'repo' ? `github:example/${n.name.toLowerCase()}` : n.kind === 'model' ? `hf:example/${n.name.toLowerCase()}` : null,
+    aliases: MOCK_ALIASES[n.name] ?? [n.name],
+    first_seen: ago(n.is_new ? 20 + (k % 5) * 4 : 24 * (4 + (k % 20))),
+    last_seen: ago(1 + (k % 9)),
+    mention_count: n.mentions,
+  }
+}
+
+/** /entities/{id} 와 같은 모양의 예시 상세. */
+export function mockEntityDetail(id: number): EntityDetailOut | null {
+  const k = ALL_NODES.findIndex((n) => n.id === id)
+  if (k < 0) return null
+  const node = ALL_NODES[k]
+  const neighbors = ALL_EDGES.filter((e) => e.source === id || e.target === id)
+    .map((e) => {
+      const other = ALL_NODES.find((n) => n.id === (e.source === id ? e.target : e.source))
+      return other ? { entity: other, weight: e.weight, count: e.count } : null
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null)
+    .sort((a, b) => b.weight - a.weight)
+    .map(({ entity: { recent: _recent, ...entity }, weight, count }) => ({ entity, weight, count }))
+  const fromItems: LinkOut[] = MOCK_ITEMS.filter((i) => i.entities.includes(node.name)).map((i) => ({
+    item_id: i.id,
+    source: i.source,
+    title: i.title,
+    url: MOCK_URL,
+  }))
+  const srcs: SourceId[] = ['github', 'hn', 'hf', 'arxiv', 'blog', 'reddit']
+  const generated: LinkOut[] = neighbors.slice(0, 3).map((nb, j) => ({
+    item_id: 2000 + id * 10 + j,
+    source: srcs[(k + j) % srcs.length],
+    title: `${node.name} · ${nb.entity.name} 함께 언급된 예시 항목`,
+    url: MOCK_URL,
+  }))
+  const { recent: _recent, ...plain } = node
+  return { entity: mockEntity(plain, k), items: [...fromItems, ...generated], neighbors }
+}
+
+/** /entities/merge-suggestions 예시 */
+export const MOCK_MERGE_SUGGESTIONS: MergeSuggestionOut[] = (
+  [
+    ['loomwork', 'LoomWork Runtime', 0.95],
+    ['Halcyon-9B', 'Halcyon 9B Instruct', 0.93],
+  ] as const
+).map(([a, b, similarity]) => {
+  const ka = ALL_NODES.findIndex((n) => n.name === a)
+  const kb = ALL_NODES.findIndex((n) => n.name === b)
+  return { a: mockEntity(ALL_NODES[ka], ka), b: mockEntity(ALL_NODES[kb], kb), similarity }
+})
+
+/** 리더 → GRAPH 이동 때 이름으로 예시 노드 id 찾기 */
+export const mockEntityIdByName = (name: string): number | null => {
+  const low = name.trim().toLowerCase()
+  return ALL_NODES.find((n) => n.name.toLowerCase() === low)?.id ?? null
 }

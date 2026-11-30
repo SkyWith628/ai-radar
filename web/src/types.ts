@@ -104,6 +104,72 @@ export interface StageEventOut {
   created_at: string
 }
 
+// ── 지식그래프 (1단계: 동시 언급 그래프) ──
+
+export type EntityKind = 'repo' | 'model' | 'paper' | 'unknown'
+
+export interface GraphNode {
+  id: number
+  name: string
+  kind: EntityKind
+  mentions: number // 기간 안 언급 사건 수
+  topics: Partial<Record<TopicId, number>> // 언급된 항목들의 주 주제 분포
+  is_new: boolean // first_seen 이 48시간 이내
+  surge: number | null // entity_key 가 있으면 24시간 증가량, 없으면 null
+}
+
+export interface GraphEdge {
+  source: number
+  target: number
+  weight: number // -1~1, 시간 가중 NPMI
+  count: number // 함께 나온 사건 수
+}
+
+export interface GraphOut {
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+  days: number
+  total_entities: number // 필터 전 기간 안 엔티티 수
+}
+
+export interface EntityOut {
+  id: number
+  name: string
+  kind: EntityKind
+  entity_key: string | null
+  aliases: string[]
+  first_seen: string
+  last_seen: string
+  mention_count: number
+}
+
+export interface NeighborOut {
+  entity: GraphNode
+  weight: number
+  count: number
+}
+
+export interface EntityDetailOut {
+  entity: EntityOut
+  items: LinkOut[] // 최근 언급 항목(최신순, 최대 30)
+  neighbors: NeighborOut[] // 강도순 최대 20
+}
+
+export interface MergeSuggestionOut {
+  a: EntityOut
+  b: EntityOut
+  similarity: number
+}
+
+export interface MergeIn {
+  from_id: number
+  into_id: number
+}
+
+export interface SplitAliasIn {
+  alias: string // 1~256자
+}
+
 // ── 화면 전용 ──
 
 export interface Topic {
@@ -118,6 +184,6 @@ export interface Source {
   name: string
 }
 
-export type Tab = 'radar' | 'trends' | 'ask' | 'sources'
+export type Tab = 'radar' | 'trends' | 'graph' | 'ask' | 'sources'
 
 export type DataMode = 'loading' | 'real' | 'mock'
