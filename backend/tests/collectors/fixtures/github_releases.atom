@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="en-US">
+  <id>tag:github.com,2008:https://github.com/vllm-project/vllm/releases</id>
+  <link type="text/html" rel="alternate" href="https://github.com/vllm-project/vllm/releases"/>
+  <link type="application/atom+xml" rel="self" href="https://github.com/vllm-project/vllm/releases.atom"/>
+  <title>Release notes from vllm</title>
+  <updated>2026-11-24T06:01:41Z</updated>
+  <entry>
+    <id>tag:github.com,2008:Repository/599547518/v0.34.1rc0</id>
+    <updated>2026-11-24T06:01:41Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/vllm-project/vllm/releases/tag/v0.34.1rc0"/>
+    <title>v0.34.1rc0: [Perf][Qwen4Exp] Add SM100 TP=2 and TP=8 skinny GEMM plans (#69529)</title>
+    <content type="html">&lt;p&gt;notes&lt;/p&gt;</content>
+    <author>
+      <name>Johnsonms</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/8664132?s=60&amp;v=4"/>
+  </entry><entry>
+    <id>tag:github.com,2008:Repository/599547518/v0.34.0</id>
+    <updated>2026-11-18T21:02:33Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/vllm-project/vllm/releases/tag/v0.34.0"/>
+    <title>v0.34.0</title>
+    <content type="html">&lt;p&gt;notes&lt;/p&gt;</content>
+    <author>
+      <name>khluu</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/51931015?s=60&amp;v=4"/>
+  </entry></feed>

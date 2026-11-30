@@ -1,0 +1,27 @@
+{
+ "hits": [
+  {
+   "objectID": "50689903",
+   "title": "TrojanMaxxing: One-shotting VLM backdoors with weight-space programming",
+   "url": "https://arxiv.org/abs/2611.27425",
+   "points": 192,
+   "num_comments": 68,
+   "created_at_i": 1795972322
+  },
+  {
+   "objectID": "50681616",
+   "title": "Show HN: I made a tiny live replica of SFO",
+   "url": "https://tinysfo.com/",
+   "points": 588,
+   "num_comments": 177,
+   "created_at_i": 1795897177
+  },
+  {
+   "objectID": "50680841",
+   "title": "\"This message has been on the screen for almost two hours now.\"",
+   "points": 222,
+   "num_comments": 140,
+   "created_at_i": 1795892267
+  }
+ ]
+}

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?><rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+    <channel>
+        <title><![CDATA[OpenAI News]]></title>
+        <description><![CDATA[The OpenAI blog]]></description>
+        <link>https://openai.com/news</link>
+        <image>
+            <url>https://openai.com/apple-icon.png</url>
+            <title>OpenAI News</title>
+            <link>https://openai.com/news</link>
+        </image>
+        <generator>OpenAI</generator>
+        <lastBuildDate>Mon, 30 Nov 2026 01:19:38 GMT</lastBuildDate>
+        <atom:link href="https://openai.com/news/rss.xml" rel="self" type="application/rss+xml"/>
+        <language><![CDATA[en-US]]></language>
+        <item>
+            <title><![CDATA[GPT-6 models demonstrate intrinsic protein-design capabilities]]></title>
+            <description><![CDATA[GPT-6 models design protein structures and sequences using reasoning and code. Lab tests found evidence of binding across five targets.]]></description>
+            <link>https://openai.com/index/gpt-6-models-demonstrate-intrinsic-protein-design-capabilities</link>
+            <guid isPermaLink="true">https://openai.com/index/gpt-6-models-demonstrate-intrinsic-protein-design-capabilities</guid>
+            <category><![CDATA[Science]]></category>
+            <pubDate>Tue, 24 Nov 2026 13:00:00 GMT</pubDate>
+        </item><item>
+            <title><![CDATA[Searching for distant planets with Astra]]></title>
+            <description><![CDATA[See how two amateur astronomers used Codex and Astra to find potential exoplanets in public data from NASA’s Kepler and TESS space telescopes.]]></description>
+            <link>https://openai.com/index/searching-for-distant-planets-with-astra</link>
+            <guid isPermaLink="true">https://openai.com/index/searching-for-distant-planets-with-astra</guid>
+            <category><![CDATA[Science]]></category>
+            <pubDate>Tue, 24 Nov 2026 11:00:00 GMT</pubDate>
+        </item></channel></rss>

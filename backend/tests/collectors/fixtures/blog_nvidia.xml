@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?><feed
+  xmlns="http://www.w3.org/2005/Atom"
+  xmlns:thr="http://purl.org/syndication/thread/1.0"
+  xml:lang=""
+  xml:base="https://developer.nvidia.com/blog/wp-atom.php"
+   >
+	<title type="text">NVIDIA Technical Blog</title>
+	<subtitle type="text">News and tutorials for developers, data scientists, and IT admins</subtitle>
+
+	<updated>2026-11-25T22:56:39Z</updated>
+
+	<link rel="alternate" type="text/html" href="https://developer.nvidia.com/blog" />
+	<id>https://developer.nvidia.com/blog/feed/</id>
+	<link rel="self" type="application/atom+xml" href="https://developer.nvidia.com/blog/feed/" />
+
+	
+		<entry>
+		<author>
+			<name>Atharva Joshi</name>
+					</author>
+		<title type="html"><![CDATA[How to Optimize NVFP4 Attention on NVIDIA RTX Blackwell Through Register Recycling]]></title>
+		<link rel="alternate" type="text/html" href="https://developer.nvidia.com/blog/how-to-optimize-nvfp4-attention-on-nvidia-rtx-blackwell-through-register-recycling/" />
+		<id>https://developer.nvidia.com/blog/?p=125793</id>
+		<updated>2026-11-25T19:55:58Z</updated>
+		<published>2026-11-25T19:30:00Z</published>
+		<category scheme="https://developer.nvidia.com/blog" term="Agentic AI / Generative AI" /><category scheme="https://developer.nvidia.com/blog" term="Developer Tools &amp; Techniques" /><category scheme="https://developer.nvidia.com/blog" term="Simulation / Modeling / Design" /><category scheme="https://developer.nvidia.com/blog" term="AI Inference" /><category scheme="https://developer.nvidia.com/blog" term="Inference Performance" /><category scheme="https://developer.nvidia.com/blog" term="NVFP4" /><category scheme="https://developer.nvidia.com/blog" term="RTX GPU" />		<summary type="html"><![CDATA[<img width="768" height="431" src="https://developer-blogs.nvidia.com/wp-content/uploads/2025/10/floating-cubes-768x431.png" class="webfeedsFeaturedVisual wp-post-image" alt="Decorative image." style="display: block; margin-bottom: 5px; clear:both;max-width: 100%;" link_thumbnail="" decoding="async" fetchpriority="high" srcset="https://developer-blogs.nvidia.com/wp-content/uploads/2025/10/floating-cubes-768x431.png 768w, https://developer-blogs.nvidia.com/wp-content/uploads/2025/10/floating-cubes-300x168.png 300w, https://developer-blogs.nvidia.com/wp-content/uploads/2025/10/floating-cubes-625x351.png 625w, https://developer-blogs.nvidia.com/wp-content/uploads/2025/10/floating-cubes-179x100.png 179w, https://developer-blogs.nvidia.com/wp-content/uploads/2025/10/floating-cubes-1536x862.png 1536w, https://developer-blogs.nvidia.com/wp-content/uploads/2025/10/floating-cubes-645x362.png 645w, https://developer-blogs.nvidia.com/wp-content/uploads/2025/10/floating-cubes-660x370.png 660w, https://developer-blogs.nvidia.com/wp-content/uploads/2025/10/floating-cubes-500x281.png 500w, https://developer-blogs.nvidia.com/wp-content/uploads/2025/10/floating-cubes-160x90.png 160w, https://developer-blogs.nvidia.com/wp-content/uploads/2025/10/floating-cubes-362x203.png 362w, https://developer-blogs.nvidia.com/wp-content/uploads/2025/10/floating-cubes-196x110.png 196w, https://developer-blogs.nvidia.com/wp-content/uploads/2025/10/floating-cubes-1024x575.png 1024w, https://developer-blogs.nvidia.com/wp-content/uploads/2025/10/floating-cubes-960x540.png 960w, https://developer-blogs.nvidia.com/wp-content/uploads/2025/10/floating-cubes.png 1837w" sizes="(max-width: 768px) 100vw, 768px" title="floating-cubes" />Attention can be a major bottleneck when serving world foundation models, where long sequences make inference computationally demanding. On NVIDIA Hopper and...]]></summary>
+		
+		<link rel="replies" type="text/html" href="https://developer.nvidia.com/blog/how-to-optimize-nvfp4-attention-on-nvidia-rtx-blackwell-through-register-recycling/#comments" thr:count="0"/>
+		<link rel="replies" type="application/atom+xml" href="https://developer.nvidia.com/blog/how-to-optimize-nvfp4-attention-on-nvidia-rtx-blackwell-through-register-recycling/feed/" thr:count="0"/>
+		<thr:total>0</thr:total>
+	</entry><entry>
+		<author>
+			<name>Atharva Joshi</name>
+					</author>
+		<title type="html"><![CDATA[How to Run NVIDIA Cosmos 3 on Local AI Devices Using Hugging Face Diffusers]]></title>
+		<link rel="alternate" type="text/html" href="https://developer.nvidia.com/blog/how-to-run-nvidia-cosmos-3-on-local-ai-devices-using-hugging-face-diffusers/" />
+		<id>https://developer.nvidia.com/blog/?p=125590</id>
+		<updated>2026-11-24T18:44:13Z</updated>
+		<published>2026-11-24T18:44:05Z</published>
+		<category scheme="https://developer.nvidia.com/blog" term="Agentic AI / Generative AI" /><category scheme="https://developer.nvidia.com/blog" term="Developer Tools &amp; Techniques" /><category scheme="https://developer.nvidia.com/blog" term="Simulation / Modeling / Design" /><category scheme="https://developer.nvidia.com/blog" term="AI Foundation Models" /><category scheme="https://developer.nvidia.com/blog" term="Cosmos" /><category scheme="https://developer.nvidia.com/blog" term="Physical AI" /><category scheme="https://developer.nvidia.com/blog" term="Video Generation" />		<summary type="html"><![CDATA[<img width="768" height="432" src="https://developer-blogs.nvidia.com/wp-content/uploads/2026/11/ai-model-768x432.jpg" class="webfeedsFeaturedVisual wp-post-image" alt="" style="display: block; margin-bottom: 5px; clear:both;max-width: 100%;" link_thumbnail="" decoding="async" loading="lazy" srcset="https://developer-blogs.nvidia.com/wp-content/uploads/2026/11/ai-model-768x432.jpg 768w, https://developer-blogs.nvidia.com/wp-content/uploads/2026/11/ai-model-179x101.jpg 179w, https://developer-blogs.nvidia.com/wp-content/uploads/2026/11/ai-model-300x169.jpg 300w, https://developer-blogs.nvidia.com/wp-content/uploads/2026/11/ai-model-625x352.jpg 625w, https://developer-blogs.nvidia.com/wp-content/uploads/2026/11/ai-model-1536x864.jpg 1536w, https://developer-blogs.nvidia.com/wp-content/uploads/2026/11/ai-model-645x363.jpg 645w, https://developer-blogs.nvidia.com/wp-content/uploads/2026/11/ai-model-660x370.jpg 660w, https://developer-blogs.nvidia.com/wp-content/uploads/2026/11/ai-model-500x281.jpg 500w, https://developer-blogs.nvidia.com/wp-content/uploads/2026/11/ai-model-160x90.jpg 160w, https://developer-blogs.nvidia.com/wp-content/uploads/2026/11/ai-model-362x204.jpg 362w, https://developer-blogs.nvidia.com/wp-content/uploads/2026/11/ai-model-196x110.jpg 196w, https://developer-blogs.nvidia.com/wp-content/uploads/2026/11/ai-model-1024x576.jpg 1024w, https://developer-blogs.nvidia.com/wp-content/uploads/2026/11/ai-model-960x540.jpg 960w, https://developer-blogs.nvidia.com/wp-content/uploads/2026/11/ai-model.webp 1920w" sizes="auto, (max-width: 768px) 100vw, 768px" title="ai-model" />Running video generation models locally can be challenging when model weights and intermediate data exceed available GPU memory. NVIDIA Cosmos 3 Nano is a world...]]></summary>
+		
+		<link rel="replies" type="text/html" href="https://developer.nvidia.com/blog/how-to-run-nvidia-cosmos-3-on-local-ai-devices-using-hugging-face-diffusers/#comments" thr:count="0"/>
+		<link rel="replies" type="application/atom+xml" href="https://developer.nvidia.com/blog/how-to-run-nvidia-cosmos-3-on-local-ai-devices-using-hugging-face-diffusers/feed/" thr:count="0"/>
+		<thr:total>0</thr:total>
+	</entry></feed>
