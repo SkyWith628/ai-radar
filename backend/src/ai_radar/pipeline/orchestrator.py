@@ -27,7 +27,7 @@ from ai_radar.config import settings
 from ai_radar.db.models import Enrichment, Item, MetricSnapshot, PipelineEvent
 from ai_radar.llm.client import LLMClient
 from ai_radar.pipeline import collectors as collectors_mod
-from ai_radar.pipeline import enrich, ingest
+from ai_radar.pipeline import enrich, graph, ingest
 from ai_radar.pipeline.collectors.base import Collector, RawItem
 from ai_radar.pipeline.dedupe import Assignment, cluster_items
 from ai_radar.pipeline.events import EventStatus, emit
@@ -423,8 +423,17 @@ async def _llm_off(ev: Emitter, pending: int) -> None:
 
 async def _index(ev: Emitter, work: AsyncSession, ids: list[int], rep: CycleReport) -> None:
     await ev(Stage.INDEX, "start", data={"total": len(ids)})
+    mentions = 0
+    graph_error: str | None = None
     try:
         clusters = await index_items(work, ids)
+        # 지식그래프 언급 기록은 savepoint 안에서: 실패해도 INDEX 결과는 커밋한다
+        try:
+            async with work.begin_nested():
+                mentions = await graph.record_mentions(work, ids)
+        except Exception as exc:
+            graph_error = _err(exc)
+            log.exception("graph record_mentions failed")
         await work.commit()
     except Exception as exc:
         await work.rollback()
@@ -432,12 +441,20 @@ async def _index(ev: Emitter, work: AsyncSession, ids: list[int], rep: CycleRepo
         log.exception("index failed")
         await ev(Stage.INDEX, "error", message=_err(exc), data={"fatal": True})
         return
+    if graph_error is not None:
+        rep.errors.append(f"INDEX graph: {graph_error}")
+        await ev(
+            Stage.INDEX,
+            "error",
+            message=f"지식그래프 갱신 실패: {graph_error}",
+            data={"fatal": False, "graph": True},
+        )
     rep.indexed = len(ids)
     await ev(
         Stage.INDEX,
         "done",
-        message=f"항목 {len(ids)}건, 묶음 {len(clusters)}개 갱신",
-        data={"items": len(ids), "clusters": len(clusters)},
+        message=f"항목 {len(ids)}건, 묶음 {len(clusters)}개 갱신, 언급 {mentions}건",
+        data={"items": len(ids), "clusters": len(clusters), "mentions": mentions},
     )
 
 
