@@ -12,6 +12,15 @@
   POST /feedback                        -> 204   body: FeedbackIn
   POST /ask                             -> AskOut body: AskIn   (RAG, LLM 꺼져 있으면 503)
   GET  /events/stream?after_id=         -> text/event-stream, data: StageEventOut(JSON) — 2초 주기 폴링
+
+지식그래프 (1단계: 동시 언급 그래프):
+  GET  /graph?days=7&topic=&kind=&min_npmi=0.1&min_count=2&limit=200&center=  -> GraphOut
+       노드 = 기간 안에 언급된 엔티티(언급 수 상위 limit, center 가 있으면 그 노드와 이웃 우선)
+       연결선 = 같은 사건(cluster, 없으면 item)에 함께 나온 쌍. weight = NPMI(시간 가중), count = 함께 나온 사건 수
+  GET  /entities/{id}?days=30           -> EntityDetailOut
+  GET  /entities/merge-suggestions?limit=20 -> list[MergeSuggestionOut]   (이름 임베딩 유사도 ≥ 0.92, 자동 병합 안 함)
+  POST /entities/merge                  -> EntityOut  body: MergeIn   (from 의 별칭·언급을 into 로 옮기고 from 삭제)
+  POST /entities/{id}/split-alias       -> EntityOut  body: SplitAliasIn (별칭을 새 노드로 떼어 냄, 관련 언급도 이동)
 """
 
 from datetime import datetime
@@ -114,3 +123,70 @@ class StageEventOut(BaseModel):
     message: str | None
     data: dict[str, object]
     created_at: datetime
+
+
+# ---------------------------------------------------------------- knowledge graph
+
+EntityKind = Literal["repo", "model", "paper", "unknown"]
+
+
+class GraphNode(BaseModel):
+    id: int
+    name: str
+    kind: EntityKind
+    mentions: int  # 기간 안 언급 사건 수
+    topics: dict[TopicId, int]  # 언급된 항목들의 주 주제 분포
+    is_new: bool  # first_seen 이 48시간 이내
+    surge: float | None  # entity_key 가 있으면 24시간 증가량(스타·다운로드), 없으면 None
+
+
+class GraphEdge(BaseModel):
+    source: int
+    target: int
+    weight: float = Field(ge=-1, le=1)  # 시간 가중 NPMI
+    count: int  # 함께 나온 사건 수
+
+
+class GraphOut(BaseModel):
+    nodes: list[GraphNode]
+    edges: list[GraphEdge]
+    days: int
+    total_entities: int  # 필터 전 기간 안 엔티티 수
+
+
+class EntityOut(BaseModel):
+    id: int
+    name: str
+    kind: EntityKind
+    entity_key: str | None
+    aliases: list[str]
+    first_seen: datetime
+    last_seen: datetime
+    mention_count: int
+
+
+class NeighborOut(BaseModel):
+    entity: GraphNode
+    weight: float
+    count: int
+
+
+class EntityDetailOut(BaseModel):
+    entity: EntityOut
+    items: list[LinkOut]  # 최근 언급 항목(최신순, 최대 30)
+    neighbors: list[NeighborOut]  # 강도순 최대 20
+
+
+class MergeSuggestionOut(BaseModel):
+    a: EntityOut
+    b: EntityOut
+    similarity: float
+
+
+class MergeIn(BaseModel):
+    from_id: int
+    into_id: int
+
+
+class SplitAliasIn(BaseModel):
+    alias: str = Field(min_length=1, max_length=256)

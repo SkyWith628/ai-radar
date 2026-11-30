@@ -161,3 +161,55 @@ class PipelineEvent(Base):
     message: Mapped[str | None] = mapped_column(Text)
     data: Mapped[dict[str, Any]] = mapped_column(JsonB, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------------------------------------------------------------- knowledge graph (1단계)
+
+
+class Entity(Base):
+    """그래프 노드. 레포·모델·회사·논문 등. 이름 통합 규칙은 pipeline/graph.py."""
+
+    __tablename__ = "entities"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(256))  # 표시용(가장 많이 쓰인 표기)
+    norm_name: Mapped[str] = mapped_column(String(256), unique=True)
+    # repo | model | paper | unknown  (2단계에서 org·product·person 등 LLM 분류 추가)
+    kind: Mapped[str] = mapped_column(String(16), default="unknown")
+    entity_key: Mapped[str | None] = mapped_column(String(256), unique=True)
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    mention_count: Mapped[int] = mapped_column(Integer, default=0)
+    # 이름 임베딩: 합치기 후보 제안용(자동 병합에는 쓰지 않는다)
+    name_vector: Mapped[list[float] | None] = mapped_column(Vector(settings.embed_dim))
+
+
+class EntityAlias(Base):
+    """정규화한 별칭 → 노드. 사람이 합치기·떼기 한 결정도 여기 남아 이후 수집에 계속 적용된다."""
+
+    __tablename__ = "entity_aliases"
+
+    alias_norm: Mapped[str] = mapped_column(String(256), primary_key=True)
+    entity_id: Mapped[int] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE"), index=True
+    )
+    source: Mapped[str] = mapped_column(String(16), default="auto")  # auto | manual
+
+
+class EntityMention(Base):
+    """어떤 항목(과 그 사건 묶음)에 어떤 노드가 언급됐나. 연결선은 조회 때 이걸로 계산한다."""
+
+    __tablename__ = "entity_mentions"
+    __table_args__ = (
+        Index("ix_mentions_seen", "seen_at"),
+        Index("ix_mentions_cluster", "cluster_id"),
+    )
+
+    entity_id: Mapped[int] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE"), primary_key=True
+    )
+    item_id: Mapped[int] = mapped_column(
+        ForeignKey("items.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    cluster_id: Mapped[int | None] = mapped_column(Integer)  # 없으면 item 단독 사건
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
