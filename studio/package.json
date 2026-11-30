@@ -1,0 +1,28 @@
+{
+  "name": "ai-radar-studio",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "AI Radar 쇼츠(오늘의 시그널 3) Remotion 구성 + 렌더 CLI",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "node scripts/render.ts",
+    "render:sample": "node scripts/render.ts --props fixtures/sample-props.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.543",
+    "@remotion/cli": "4.0.543",
+    "@remotion/google-fonts": "4.0.543",
+    "@remotion/renderer": "4.0.543",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.543"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.0.2"
+  }
+}

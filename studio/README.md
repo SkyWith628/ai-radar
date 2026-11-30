@@ -1,0 +1,61 @@
+# studio: AI Radar 쇼츠 영상
+
+"오늘의 시그널 3" (format `signal3`) 세로 쇼츠(1080×1920, 30fps, 약 45초)를 Remotion으로 만든다.
+입력은 `GET /api/shorts/{id}/props` 의 `RenderProps` (원본은 `backend/src/ai_radar/schemas.py`)이고, 대시보드 미리보기(`web/src/components/ShortPreview.tsx`)도 같은 컴포넌트를 `@remotion/player` 로 띄운다.
+
+## 명령
+
+```bash
+npm --prefix studio install                       # 버전 고정(remotion·@remotion/* 전부 4.0.543)
+npm --prefix studio run typecheck
+npm --prefix studio run studio                    # Remotion Studio (fixtures/sample-props.json 이 기본 props)
+npm --prefix studio run render:sample             # → ~/ai-radar-shorts/renders/sample.mp4
+npm --prefix studio run render -- --short 12      # → ~/ai-radar-shorts/renders/YYYY-MM-DD/short-12.mp4
+npm --prefix studio run render -- --short 12 --api http://localhost:5173 --out ~/Desktop
+```
+
+렌더 CLI(`scripts/render.ts`, Node 타입 제거 실행)가 하는 일:
+
+1. `{api}/api/shorts/{id}/props` 를 받는다. `voice_url` 이 있으면 같은 기준 주소로 음성이 열리는지 먼저 확인한다.
+2. 번들 → `selectComposition` → `renderMedia` (h264 · AAC · yuv420p, 음성이 없어도 무음 오디오 트랙을 넣는다).
+3. 결과를 저장소 밖에만 쓴다(저장소 안 경로면 거부). 길이·해상도·코덱·파일 크기를 출력하고, 길이가 props 와 0.5초 넘게 다르면 실패.
+4. `PATCH {api}/api/shorts/{id}` `{"render_path": ..., "status": "rendered"}`. 서버가 거절하면(상태 규칙, 409 등) 서버 메시지를 그대로 보여주고 종료 코드 1. `--no-patch` 로 건너뛴다.
+
+옵션: `--props <file>` (서버 대신 파일), `--out <dir>`, `--out-file <path>`, `--concurrency <n>`.
+첫 렌더 때 Remotion 이 Chrome Headless Shell(약 140MB)을 받는다.
+
+## 구성
+
+| 파일 | 역할 |
+|---|---|
+| `src/Signal3.tsx` | 구성. 장면 배치 · 인트로 · 자막 · 음성 · 안전 영역 |
+| `src/scenes/*` | Intro(신호 줄) · Hook · Item · Take · Outro · Captions · SafeArea |
+| `src/props.ts` | `RenderProps` TS 거울 + `Signal3Props`(`baseUrl`, `showSafeArea`) + `videoConfigOf` |
+| `src/tokens.ts` | 레이더 시안 색·글꼴·주제 색 (`web/src/index.css` · `topics.ts` 와 같은 값) · 안전 영역 |
+| `src/fonts.ts` | 렌더·Studio 전용 글꼴 로딩(Geist, Geist Mono, IBM Plex Sans KR). 웹은 index.html 의 글꼴을 쓴다 |
+| `src/Root.tsx` | `<Composition id="signal3">`, 길이·크기는 `calculateMetadata` 로 props 에서 |
+
+### 시간
+
+- 장면은 `RenderBeat.start_s/end_s` 를 프레임으로 반올림해 빈틈 없이 잇는다(다음 장면은 이전 장면 끝에서 시작, 마지막 장면은 `duration_s` 끝까지).
+- 처음 0.8초는 인트로(파이프라인 7단계 신호 줄 + 워드마크)가 훅 위를 덮고, 훅 글자는 인트로가 걷힐 때 들어온다.
+- 장면 진입은 damping 높은 스프링(약 14프레임), 나갈 때 6프레임 페이드. 숫자는 장면 시작 10~34프레임에 카운트업.
+
+### 자막
+
+- 장면의 `say` 를 문장 단위로 자르고, 한 줄 14칸(한글 1칸, 영문·숫자 0.55칸)으로 줄을 채운 뒤 1~2줄 덩어리로 묶는다. 3줄 이상인 문장은 덩어리 수를 정한 다음 폭을 고르게 나눠 한 단어만 남는 덩어리를 막는다.
+- 덩어리는 장면 길이에 고르게 배분한다(음성 정렬 정보가 없어서). 54px, 반투명 배경.
+
+### 안전 영역 (쇼츠 UI)
+
+위 10%(192px) · 아래 22%(1498px 아래) · 오른쪽 140px(940px 오른쪽)에는 글자를 두지 않는다. 본문은 y 330~1250, 자막 아래 끝은 1470.
+`showSafeArea: true` 를 props 에 넣으면 안내선이 그려진다(Studio 의 props 편집 또는 `ShortPreview showSafeArea`).
+
+### 음성
+
+`voice_url` 은 `/api/shorts/{id}/voice` 같은 상대 경로다. 렌더 때는 CLI 가 `baseUrl = --api` 를 넘기고, 미리보기는 `window.location.origin` 을 쓴다.
+
+## 웹 연결
+
+`web/vite.config.ts` 는 `resolve.dedupe: ['react', 'react-dom', 'remotion']` 로 studio/node_modules 의 사본 대신 web 쪽 한 벌만 쓰게 하고, `server.fs.allow` 에 `../studio/src` 를 넣었다. `@studio` 별칭도 있지만 tsconfig `paths` 가 없어서 `ShortPreview` 는 상대 경로(`../../../studio/src/...`)로 가져온다.
+web 의 `tsc` 가 studio 소스를 따라가며 `remotion` 타입을 찾으므로 **web 타입 검사 전에 `npm --prefix studio install` 이 필요하다.** web Docker 이미지(`build: ./web`)는 studio 를 컨텍스트에 넣지 않으므로, 미리보기를 화면에 붙이는 시점에 빌드 컨텍스트를 저장소 루트로 넓혀야 한다.
