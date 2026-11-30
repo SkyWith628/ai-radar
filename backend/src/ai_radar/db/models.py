@@ -57,7 +57,9 @@ class Item(Base):
     # collected → extracted → enriched → indexed | failed | skipped
     status: Mapped[str] = mapped_column(String(16), default="collected")
     error: Mapped[str | None] = mapped_column(Text)
-    cluster_id: Mapped[int | None] = mapped_column(ForeignKey("clusters.id", ondelete="SET NULL"))
+    cluster_id: Mapped[int | None] = mapped_column(
+        ForeignKey("clusters.id", ondelete="SET NULL"), index=True
+    )
 
     cluster: Mapped["Cluster | None"] = relationship(back_populates="items")
     enrichment: Mapped["Enrichment | None"] = relationship(back_populates="item", uselist=False)
@@ -104,6 +106,14 @@ class Enrichment(Base):
 
 class Embedding(Base):
     __tablename__ = "embeddings"
+    __table_args__ = (
+        Index(
+            "ix_embeddings_vector_hnsw",
+            "vector",
+            postgresql_using="hnsw",
+            postgresql_ops={"vector": "vector_cosine_ops"},
+        ),
+    )
 
     item_id: Mapped[int] = mapped_column(
         ForeignKey("items.id", ondelete="CASCADE"), primary_key=True
