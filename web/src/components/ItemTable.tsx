@@ -14,10 +14,11 @@ interface Props {
   onFeedback: (id: number, kind: FeedbackKind) => void
   onPick: (item: ItemOut) => void
   title: string
+  notable: number // '주목' 점수 기준선(API stats.notable_threshold)
 }
 
 /** 필터·검색 결과 목록. 휴대폰에서는 카드처럼 보인다. */
-export function ItemTable({ items, total, curId, now, mock, fb, onFeedback, onPick, title }: Props) {
+export function ItemTable({ items, total, curId, now, mock, fb, onFeedback, onPick, title, notable }: Props) {
   return (
     <section className="panel items">
       <h2>{title} <span>{items.length}{total > items.length ? ` / ${total}` : ''}건</span></h2>
@@ -31,7 +32,7 @@ export function ItemTable({ items, total, curId, now, mock, fb, onFeedback, onPi
               <li key={i.id} className={`irow ${i.id === curId ? 'cur' : ''}`}>
                 <span className="i-ago" title={relTime(itemTime(i), now)}>{shortAgo(itemTime(i), now)}</span>
                 <span className="i-src">{srcName(i.source)} · {KIND_LABEL[i.kind]}</span>
-                <span className={`i-score num ${score !== null && score >= 0.7 ? 'p' : 'z'}`}>{score === null ? '—' : score.toFixed(2)}</span>
+                <span className={`i-score num ${score !== null && score >= notable ? 'p' : 'z'}`}>{score === null ? '—' : score.toFixed(2)}</span>
                 <button type="button" className="i-title" onClick={() => onPick(i)} title="리더에서 읽기">
                   {i.title}
                   {isPending(i) && <span className="chip wait">요약 대기</span>}

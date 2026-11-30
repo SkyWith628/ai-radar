@@ -25,6 +25,7 @@ export interface GraphFilters {
   topic: TopicId | null
   kind: EntityKind | null
   minNpmi: number
+  minCount: number
   /** API 에 넘길 center (이웃을 우선해서 받는다) */
   anchor: number | null
 }
@@ -34,14 +35,14 @@ const GRAPH_LIMIT = 200
 /** /graph 를 받는다. 한 화면에 예시·실데이터를 섞지 않는다: mode 가 mock 이면 상세·제안도 예시만 쓴다. */
 export function useGraphData(f: GraphFilters, showMock: boolean, nonce: number): GraphState {
   const [state, setState] = useState<GraphState>({ mode: 'loading', graph: null, reason: null, error: null, updatedAt: null })
-  const { days, topic, kind, minNpmi, anchor } = f
+  const { days, topic, kind, minNpmi, minCount, anchor } = f
 
   useEffect(() => {
     const ctl = new AbortController()
     const mockFilter = { days, topic, kind, minNpmi }
     void (async () => {
       try {
-        const g = await api.graph({ days, topic, kind, min_npmi: minNpmi, limit: GRAPH_LIMIT, center: anchor }, ctl.signal)
+        const g = await api.graph({ days, topic, kind, min_npmi: minNpmi, min_count: minCount, limit: GRAPH_LIMIT, center: anchor }, ctl.signal)
         if (ctl.signal.aborted) return
         if (g.nodes.length === 0 && g.total_entities === 0) {
           setState(
@@ -66,7 +67,7 @@ export function useGraphData(f: GraphFilters, showMock: boolean, nonce: number):
       }
     })()
     return () => ctl.abort()
-  }, [days, topic, kind, minNpmi, anchor, showMock, nonce])
+  }, [days, topic, kind, minNpmi, minCount, anchor, showMock, nonce])
 
   return state
 }

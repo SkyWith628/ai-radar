@@ -7,6 +7,9 @@ export const ENTITY_KINDS: EntityKind[] = ['repo', 'model', 'paper', 'unknown']
 
 export const GRAPH_DAYS = [7, 30] as const
 export const DEFAULT_MIN_NPMI = 0.1
+/** 함께 나온 사건 수 하한. 데이터가 적을 땐 1, 쌓이면 2~3 으로 올려 잡음을 줄인다 */
+export const MIN_COUNTS = [1, 2, 3] as const
+export const DEFAULT_MIN_COUNT = 1
 
 export interface UrlState {
   tab: Tab
@@ -16,6 +19,7 @@ export interface UrlState {
   days: number
   kind: EntityKind | null
   minNpmi: number
+  minCount: number
   center: number | null
   /** GRAPH 검색창 미리 채우기 (리더에서 넘어왔는데 노드를 못 찾았을 때) */
   find: string
@@ -31,6 +35,7 @@ function read(): UrlState {
   const days = Number(p.get('days'))
   const npmi = Number.parseFloat(p.get('min_npmi') ?? '')
   const center = Number.parseInt(p.get('center') ?? '', 10)
+  const minCount = Number(p.get('min_count'))
   return {
     tab: TABS.includes(tab as Tab) ? (tab as Tab) : 'radar',
     topic: isTopicId(topic) ? topic : null,
@@ -38,6 +43,7 @@ function read(): UrlState {
     days: (GRAPH_DAYS as readonly number[]).includes(days) ? days : 7,
     kind: isKind(kind) ? kind : null,
     minNpmi: Number.isFinite(npmi) ? Math.min(1, Math.max(-1, npmi)) : DEFAULT_MIN_NPMI,
+    minCount: (MIN_COUNTS as readonly number[]).includes(minCount) ? minCount : DEFAULT_MIN_COUNT,
     center: Number.isSafeInteger(center) && center > 0 ? center : null,
     find: p.get('find') ?? '',
   }
@@ -52,6 +58,7 @@ function write(s: UrlState, push: boolean): void {
     if (s.days !== 7) p.set('days', String(s.days))
     if (s.kind) p.set('kind', s.kind)
     if (s.minNpmi !== DEFAULT_MIN_NPMI) p.set('min_npmi', s.minNpmi.toFixed(2))
+    if (s.minCount !== DEFAULT_MIN_COUNT) p.set('min_count', String(s.minCount))
     if (s.center !== null) p.set('center', String(s.center))
     if (s.find) p.set('find', s.find)
   }

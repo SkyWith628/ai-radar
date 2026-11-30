@@ -85,3 +85,20 @@ def feedback_adjust(score: float, labels: Sequence[str], bias: dict[str, float])
         weight_sum += share
     b = max(-1.0, min(1.0, weighted / weight_sum))
     return round(clamp01(score + MAX_FEEDBACK_SHIFT * b), 4)
+
+
+# ---------------------------------------------------------------- '주목' 기준선
+# 고정 0.7 은 실데이터에서 한 건도 넘지 못했다(첫 150건 최댓값 0.63). 모델의 점수 수준은 프롬프트·
+# 모델에 따라 바뀌므로 최근 7일 분포의 상위 15% 를 '주목'으로 본다. 표본이 적으면 고정값을 쓴다.
+NOTABLE_PERCENTILE: Final = 0.85
+NOTABLE_WINDOW_DAYS: Final = 7
+NOTABLE_MIN_SAMPLES: Final = 20
+NOTABLE_FALLBACK: Final = 0.7
+NOTABLE_FLOOR: Final = 0.4  # 전반적으로 시시한 주에도 아무거나 '주목'이 되지 않게
+NOTABLE_CEIL: Final = 0.8
+
+
+def notable_threshold(percentile_score: float | None, samples: int) -> float:
+    if percentile_score is None or samples < NOTABLE_MIN_SAMPLES:
+        return NOTABLE_FALLBACK
+    return round(min(NOTABLE_CEIL, max(NOTABLE_FLOOR, percentile_score)), 4)

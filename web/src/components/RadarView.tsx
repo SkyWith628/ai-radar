@@ -54,7 +54,8 @@ export function RadarView(p: Props) {
     if (askDraft.trim().length >= 2) p.onAsk(askDraft.trim())
   }
 
-  const notable = data.mode === 'real' ? data.stats.notable_24h : reader.rows.filter((r) => (r.score ?? 0) >= 0.7).length
+  const threshold = data.stats.notable_threshold
+  const notable = data.mode === 'real' ? data.stats.notable_24h : reader.rows.filter((r) => (r.score ?? 0) >= threshold).length
   const processed = data.mode === 'real' ? data.stats.items_24h : reader.rows.length
   const emptyText = data.mode === 'loading'
     ? '불러오는 중…'
@@ -99,7 +100,7 @@ export function RadarView(p: Props) {
           </div>
           <div className="stats">
             <div className="stat"><b>{processed}</b><span>{data.mode === 'real' ? '24시간 수집' : '처리한 항목'}</span></div>
-            <div className="stat"><b>{notable}</b><span>주목 (점수 0.7↑)</span></div>
+            <div className="stat"><b>{notable}</b><span title={`최근 7일 점수 상위 15% (기준 ${threshold.toFixed(2)})`}>주목 ({threshold.toFixed(2)}↑)</span></div>
           </div>
         </aside>
 
@@ -126,7 +127,7 @@ export function RadarView(p: Props) {
 
         <aside className="right">
           <ScorePanel cur={cur} docVotes={reader.docVotes} mock={mock} />
-          <ReadLog rows={reader.rows} focus={focus} now={p.now} onPick={p.onPickId} />
+          <ReadLog rows={reader.rows} focus={focus} now={p.now} onPick={p.onPickId} notable={threshold} />
         </aside>
       </div>
 
@@ -143,6 +144,7 @@ export function RadarView(p: Props) {
         onFeedback={p.onFeedback}
         onPick={p.onPick}
         title={`항목${focus ? ` · ${focus}` : ''}${p.q ? ` · “${p.q}”` : ''}`}
+        notable={threshold}
       />
 
       <div className="bottom">

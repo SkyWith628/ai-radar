@@ -158,6 +158,7 @@ async def test_sources_and_stats(client: AsyncClient, db_session: AsyncSession) 
     assert st == {
         "items_total": 4, "items_24h": 3, "enriched": 3, "pending": 1,
         "failed": 0, "notable_24h": 1, "llm_enabled": True,
+        "notable_threshold": 0.7,  # 표본 20건 미만 → 고정 기준선
     }  # fmt: skip
 
 

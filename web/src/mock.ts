@@ -196,6 +196,7 @@ export const MOCK_STATS: StatsOut = {
   pending: 38,
   failed: 6,
   notable_24h: MOCK_ITEMS.filter((i) => (i.score?.overall ?? 0) >= 0.7).length,
+  notable_threshold: 0.7,
   llm_enabled: false,
 }
 

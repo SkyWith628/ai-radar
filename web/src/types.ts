@@ -70,7 +70,8 @@ export interface StatsOut {
   enriched: number
   pending: number
   failed: number
-  notable_24h: number // overall >= 0.7
+  notable_24h: number // overall >= notable_threshold
+  notable_threshold: number // 최근 7일 점수 상위 15% 경계(표본이 적으면 0.7)
   llm_enabled: boolean
 }
 

@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { KIND_NAME, fmtNpmi, invalidateEntityIndex, nodeColor } from '../graph'
 import { useEntityDetail, useGraphData, useMergeSuggestions, type GraphMode } from '../hooks/useGraph'
-import { DEFAULT_MIN_NPMI, ENTITY_KINDS, GRAPH_DAYS, type UrlState } from '../hooks/useUrlState'
+import { DEFAULT_MIN_NPMI, ENTITY_KINDS, GRAPH_DAYS, MIN_COUNTS, type UrlState } from '../hooks/useUrlState'
 import { TOPICS } from '../topics'
 import { relTime } from '../time'
 import type { GraphNode } from '../types'
@@ -44,7 +44,7 @@ function findNodes(nodes: GraphNode[], q: string): GraphNode[] {
 }
 
 export function GraphView({ url, setUrl, now, onMode }: Props) {
-  const { days, topic, kind, minNpmi, center, find } = url
+  const { days, topic, kind, minNpmi, minCount, center, find } = url
   const mobile = useMedia('(max-width: 860px)')
   const reducedMotion = useMedia('(prefers-reduced-motion: reduce)')
   const [showMock, setShowMock] = useState(false)
@@ -53,7 +53,7 @@ export function GraphView({ url, setUrl, now, onMode }: Props) {
 
   // API 에 넘길 center: 지금 그래프에 없는 노드로 옮길 때만 바꿔 다시 받는다(클릭마다 다시 배치하지 않게)
   const [anchor, setAnchor] = useState<number | null>(center)
-  const g = useGraphData({ days, topic, kind, minNpmi, anchor }, showMock, nonce)
+  const g = useGraphData({ days, topic, kind, minNpmi, minCount, anchor }, showMock, nonce)
   const nodes = useMemo(() => g.graph?.nodes ?? [], [g.graph])
   const nodeIds = useMemo(() => new Set(nodes.map((n) => n.id)), [nodes])
   if (g.mode === 'real' && center !== null && !nodeIds.has(center) && anchor !== center) setAnchor(center)
@@ -179,6 +179,14 @@ export function GraphView({ url, setUrl, now, onMode }: Props) {
           </button>
         ))}
       </div>
+
+      <h2>함께 나온 횟수 <span className="num">≥ {minCount}회</span></h2>
+      <div className="seg" role="group" aria-label="함께 나온 사건 수 하한">
+        {MIN_COUNTS.map((c) => (
+          <button type="button" key={c} aria-pressed={minCount === c} className={minCount === c ? 'on' : ''} onClick={() => setUrl({ minCount: c })}>{c}회+</button>
+        ))}
+      </div>
+      <div className="hint">1회 = 한 글에 같이 나오기만 해도 연결. 데이터가 쌓이면 2~3회로 올려 잡음을 줄인다.</div>
 
       <h2>최소 강도 <span className="num">NPMI ≥ {fmtNpmi(npmiDraft)}</span></h2>
       <input

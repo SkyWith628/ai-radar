@@ -22,7 +22,7 @@ export function SourcesView({ mode, sources, stats, events, sse, now }: Props) {
     ['보강 완료', stats.enriched],
     ['보강 대기', stats.pending, stats.pending > 0 ? 'warn' : undefined],
     ['실패', stats.failed, stats.failed > 0 ? 'bad' : undefined],
-    ['주목 (0.7↑) 24h', stats.notable_24h],
+    [`주목 (${stats.notable_threshold.toFixed(2)}↑) 24h`, stats.notable_24h],
     ['LLM', stats.llm_enabled ? '켜짐' : '꺼짐', stats.llm_enabled ? undefined : 'warn'],
   ]
 

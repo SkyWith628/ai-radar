@@ -68,3 +68,13 @@ def test_feedback_adjust_is_bounded() -> None:
     # 보조 주제는 절반 가중
     mixed = feedback_adjust(0.5, ["CV", "AGENT"], up)
     assert 0.5 < mixed < 0.5 + MAX_FEEDBACK_SHIFT
+
+
+def test_notable_threshold_is_relative_with_bounds() -> None:
+    from ai_radar.pipeline.score import NOTABLE_FALLBACK, notable_threshold
+
+    assert notable_threshold(None, 0) == NOTABLE_FALLBACK
+    assert notable_threshold(0.55, 5) == NOTABLE_FALLBACK  # 표본 부족
+    assert notable_threshold(0.55, 150) == 0.55  # 실데이터 수준: 상위 15% 경계
+    assert notable_threshold(0.2, 150) == 0.4  # 시시한 주에도 바닥 아래로는 안 내려감
+    assert notable_threshold(0.95, 150) == 0.8

@@ -56,7 +56,7 @@ export function ScorePanel({ cur, docVotes, mock }: { cur: ItemOut | undefined; 
 }
 
 /** 리더가 읽고 지나간 항목 기록 */
-export function ReadLog({ rows, focus, now, onPick }: { rows: ReadRow[]; focus: TopicId | null; now: number; onPick: (id: number) => void }) {
+export function ReadLog({ rows, focus, now, onPick, notable }: { rows: ReadRow[]; focus: TopicId | null; now: number; onPick: (id: number) => void; notable: number }) {
   const shown = rows.filter((r) => !focus || r.topic === focus)
   return (
     <section className="panel">
@@ -69,7 +69,7 @@ export function ReadLog({ rows, focus, now, onPick }: { rows: ReadRow[]; focus: 
               <tr key={r.key} className="new pick" onClick={() => onPick(r.itemId)}>
                 <td>{shortAgo(r.at, now)}</td>
                 <td style={{ color: r.topic ? topicOf(r.topic).color : undefined }}>{r.topic ?? '—'}</td>
-                <td className={r.score !== null && r.score >= 0.7 ? 'p' : 'z'}>{r.score === null ? '—' : r.score.toFixed(2)}</td>
+                <td className={r.score !== null && r.score >= notable ? 'p' : 'z'}>{r.score === null ? '—' : r.score.toFixed(2)}</td>
                 <td className="ttl">{r.title}</td>
               </tr>
             ))}

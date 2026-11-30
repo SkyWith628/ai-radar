@@ -146,7 +146,34 @@ class GithubSearchCollector(BaseCollector):
                 )
                 for item in parse_search(resp.json()):
                     seen.setdefault(item.external_id, item)
-        return sorted(seen.values(), key=lambda it: it.metrics.get("stars", 0), reverse=True)
+        kept = drop_spam_campaigns(list(seen.values()))
+        return sorted(kept, key=lambda it: it.metrics.get("stars", 0), reverse=True)
+
+
+# 스팸 캠페인: 여러 계정이 같은 이름 접두어로 키워드만 채운 레포를 대량으로 만든다
+# (예: 15개 계정의 coregold-usdt-vcc-*). 스타도 사들여서 스타 수로는 못 거른다.
+CAMPAIGN_PREFIX_TOKENS = 2
+CAMPAIGN_MIN_OWNERS = 4
+
+
+def _name_prefix(external_id: str) -> str | None:
+    tokens = [t for t in re.split(r"[-_.]+", external_id.rsplit("/", 1)[-1].lower()) if t]
+    return (
+        "-".join(tokens[:CAMPAIGN_PREFIX_TOKENS]) if len(tokens) > CAMPAIGN_PREFIX_TOKENS else None
+    )
+
+
+def drop_spam_campaigns(items: list[RawItem]) -> list[RawItem]:
+    """같은 이름 접두어(앞 2단어)를 서로 다른 소유자 4명 이상이 쓰면 그 묶음을 통째로 뺀다."""
+    owners: dict[str, set[str]] = {}
+    for it in items:
+        prefix = _name_prefix(it.external_id)
+        if prefix:
+            owners.setdefault(prefix, set()).add(it.external_id.split("/", 1)[0].lower())
+    spam = {p for p, o in owners.items() if len(o) >= CAMPAIGN_MIN_OWNERS}
+    if spam:
+        logger.info("github_search: dropped spam campaigns %s", sorted(spam))
+    return [it for it in items if _name_prefix(it.external_id) not in spam]
 
 
 def parse_releases(repo: str, atom: str) -> list[RawItem]:

@@ -96,7 +96,7 @@ export function useRadarData(filters: Filters) {
           stats ??
           (prev.mode === 'real'
             ? prev.stats
-            : { items_total: page.total, items_24h: 0, enriched: 0, pending: 0, failed: 0, notable_24h: 0, llm_enabled: false }),
+            : { items_total: page.total, items_24h: 0, enriched: 0, pending: 0, failed: 0, notable_24h: 0, notable_threshold: 0.7, llm_enabled: false }),
         updatedAt: Date.now(),
         extra: prev.mode === 'real' ? prev.extra : {},
       }))

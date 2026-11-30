@@ -6,6 +6,11 @@ from sqlalchemy import func, select
 
 from ai_radar.api.deps import SessionDep, SettingsDep
 from ai_radar.db.models import Enrichment, Item
+from ai_radar.pipeline.score import (
+    NOTABLE_PERCENTILE,
+    NOTABLE_WINDOW_DAYS,
+    notable_threshold,
+)
 from ai_radar.schemas import SourceStat, StatsOut
 from ai_radar.topics import SourceId
 
@@ -35,30 +40,49 @@ async def stats(
     session: SessionDep,
     cfg: SettingsDep,
 ) -> StatsOut:
-    since = datetime.now(UTC) - timedelta(hours=24)
+    now = datetime.now(UTC)
+    since = now - timedelta(hours=24)
     row = (
         await session.execute(
             select(
                 func.count(),
                 func.count().filter(Item.collected_at >= since),
-                func.count().filter(Item.status.in_(["collected", "extracted"])),
                 func.count().filter(Item.status == "failed"),
             )
         )
     ).one()
-    enriched = await session.scalar(select(func.count()).select_from(Enrichment))
+    enriched = await session.scalar(select(func.count()).select_from(Enrichment)) or 0
+    pending = await session.scalar(
+        select(func.count())
+        .select_from(Item)
+        .outerjoin(Enrichment, Enrichment.item_id == Item.id)
+        .where(Enrichment.item_id.is_(None), Item.status != "failed")
+    )
+    window = (
+        await session.execute(
+            select(
+                func.percentile_cont(NOTABLE_PERCENTILE).within_group(Enrichment.score),
+                func.count(),
+            )
+            .select_from(Enrichment)
+            .join(Item, Item.id == Enrichment.item_id)
+            .where(Item.collected_at >= now - timedelta(days=NOTABLE_WINDOW_DAYS))
+        )
+    ).one()
+    threshold = notable_threshold(window[0], window[1])
     notable = await session.scalar(
         select(func.count())
         .select_from(Enrichment)
         .join(Item, Item.id == Enrichment.item_id)
-        .where(Item.collected_at >= since, Enrichment.score >= 0.7)
+        .where(Item.collected_at >= since, Enrichment.score >= threshold)
     )
     return StatsOut(
         items_total=row[0],
         items_24h=row[1],
-        enriched=enriched or 0,
-        pending=row[2],
-        failed=row[3],
+        enriched=enriched,
+        pending=pending or 0,
+        failed=row[2],
         notable_24h=notable or 0,
+        notable_threshold=threshold,
         llm_enabled=cfg.llm_enabled,
     )

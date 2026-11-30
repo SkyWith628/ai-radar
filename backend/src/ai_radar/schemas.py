@@ -93,9 +93,10 @@ class StatsOut(BaseModel):
     items_total: int
     items_24h: int
     enriched: int
-    pending: int
+    pending: int  # 아직 보강되지 않은 항목(실패 제외)
     failed: int
-    notable_24h: int  # overall >= 0.7
+    notable_24h: int  # overall >= notable_threshold
+    notable_threshold: float  # 최근 7일 점수 상위 15% 경계(표본 20건 미만이면 0.7)
     llm_enabled: bool
 
 
