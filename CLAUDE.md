@@ -25,7 +25,7 @@ uv --directory backend run ruff check . && npm --prefix web run lint   # 린트
 uv --directory backend run mypy && npm --prefix web run typecheck      # 타입 검사
 npm --prefix web run build                                             # 빌드
 docker compose up -d --build                                           # 상시 구동 (.env 필요)
-npm --prefix studio run render -- --short <id> --api http://localhost:5173  # 쇼츠 렌더(reviewed 이상, 음성 없으면 --no-patch)
+npm --prefix studio run render -- --short <id> --api http://localhost:5173  # 쇼츠 렌더(reviewed 이상만, 미만은 409. 검토 전 프리뷰: /props 를 파일로 받아 --props <f> --out-file <mp4>)
 ```
 턴 종료 전 자동 검증: `.claude/verify.json` (ruff·mypy·oxlint·web/studio tsc)
 
@@ -45,5 +45,5 @@ npm --prefix studio run render -- --short <id> --api http://localhost:5173  # �
 - web 은 쇼츠 미리보기로 `studio/src` 를 import 한다: 로컬 typecheck·build 전에 `npm --prefix studio ci`, Docker 웹 빌드는 레포 루트 컨텍스트.
 
 ## 현재 단계
-- 지금: MVP·지식그래프 1단계·분류 v2·대시보드 D·쇼츠 0단계 완료. 쇼츠 형식 `signal1`(한 건 + 실물 화면) 추가(`feat/shorts-signal1`, 실데이터 미확인). 임시로 MacBook에서 docker compose 상시 구동 중(Windows 데스크탑으로 이전 예정)
-- 다음: ⓪ 쇼츠 #1 완성(진짜 my_take·녹음·최종 렌더) ① Windows 데스크탑 이전(docs/deploy-windows.md, 사용자가 직접 진행) 뒤 Mac 스택 내리기 ② eval 라벨 50건으로 점수·분류 검증 ③ 근접 중복 임계값(0.82) 실데이터 튜닝 ④ Reddit 수집(OAuth 필요 여부) ⑤ 지식그래프 2단계(관계 종류)
+- 지금: MVP·지식그래프 1단계·분류 v2·대시보드 D·쇼츠 0단계 완료. 쇼츠 형식은 `signal3`(묶음)·`signal1`(한 건 + 실물 화면) 둘이고 대본은 구어체(실데이터 #3 으로 프리뷰까지 확인). 임시로 MacBook에서 docker compose 상시 구동 중(Windows 데스크탑으로 이전 예정)
+- 다음: ⓪ signal1 쇼츠 #3 을 게시용으로 완성(진짜 my_take·캡처 교체·녹음·최종 렌더)해 signal3 와 조회수 비교 ① Windows 데스크탑 이전(docs/deploy-windows.md, 사용자가 직접 진행) 뒤 Mac 스택 내리기 ② eval 라벨 50건으로 점수·분류 검증 ③ 근접 중복 임계값(0.82) 실데이터 튜닝 ④ Reddit 수집(OAuth 필요 여부) ⑤ 지식그래프 2단계(관계 종류)
