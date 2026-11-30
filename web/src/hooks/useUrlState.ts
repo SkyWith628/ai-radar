@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { isTopicId } from '../topics'
 import type { EntityKind, ListTab, RangeId, Tab, TopicId } from '../types'
 
-const TABS: Tab[] = ['radar', 'trends', 'graph', 'ask', 'sources']
+const TABS: Tab[] = ['radar', 'trends', 'graph', 'ask', 'sources', 'studio']
 const RANGE_IDS: RangeId[] = ['24h', '7d', '30d']
 const LIST_TABS: ListTab[] = ['notable', 'all', 'off']
 export const ENTITY_KINDS: EntityKind[] = ['repo', 'model', 'paper', 'unknown']
@@ -29,6 +29,8 @@ export interface UrlState {
   center: number | null
   /** GRAPH 검색창 미리 채우기 (리더에서 넘어왔는데 노드를 못 찾았을 때) */
   find: string
+  /** STUDIO 탭에서 연 쇼츠 id (?short=) */
+  short: number | null
 }
 
 const isKind = (v: string | null): v is EntityKind => v !== null && (ENTITY_KINDS as string[]).includes(v)
@@ -44,6 +46,7 @@ function read(): UrlState {
   const minCount = Number(p.get('min_count'))
   const range = p.get('range')
   const list = p.get('list')
+  const short = Number.parseInt(p.get('short') ?? '', 10)
   return {
     tab: TABS.includes(tab as Tab) ? (tab as Tab) : 'radar',
     topic: isTopicId(topic) ? topic : null,
@@ -56,6 +59,7 @@ function read(): UrlState {
     minCount: (MIN_COUNTS as readonly number[]).includes(minCount) ? minCount : DEFAULT_MIN_COUNT,
     center: Number.isSafeInteger(center) && center > 0 ? center : null,
     find: p.get('find') ?? '',
+    short: Number.isSafeInteger(short) && short > 0 ? short : null,
   }
 }
 
@@ -74,6 +78,7 @@ function write(s: UrlState, push: boolean): void {
     if (s.center !== null) p.set('center', String(s.center))
     if (s.find) p.set('find', s.find)
   }
+  if (s.tab === 'studio' && s.short !== null) p.set('short', String(s.short))
   const qs = p.toString()
   const url = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`
   if (push) window.history.pushState(null, '', url)
@@ -81,7 +86,7 @@ function write(s: UrlState, push: boolean): void {
 }
 
 /**
- * ?tab=&topic=&q=&range= (+ RADAR: list, GRAPH: days, kind, min_npmi, center, find) 와 화면 상태를 맞춘다.
+ * ?tab=&topic=&q=&range= (+ RADAR: list, GRAPH: days, kind, min_npmi, center, find, STUDIO: short) 와 화면 상태를 맞춘다.
  * 탭 이동은 기록에 남기고(뒤로 가기), 필터 변경은 덮어쓴다. push 를 주면 필터 변경도 기록에 남긴다.
  */
 export function useUrlState() {

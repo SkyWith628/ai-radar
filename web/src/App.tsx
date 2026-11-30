@@ -4,6 +4,7 @@ import { GraphView } from './components/GraphView'
 import { RadarView } from './components/RadarView'
 import { SourcesView } from './components/SourcesView'
 import { StageBar } from './components/StageBar'
+import { StudioView } from './components/StudioView'
 import { TrendsView } from './components/TrendsView'
 import { useRadarData } from './hooks/useApi'
 import { latestEvent, useEvents } from './hooks/useEvents'
@@ -23,6 +24,7 @@ const TAB_LABEL: [Tab, string][] = [
   ['graph', 'GRAPH'],
   ['ask', 'ASK'],
   ['sources', 'SOURCES'],
+  ['studio', 'STUDIO'],
 ]
 
 const DENSITY_KEY = 'ai-radar.density.v1'
@@ -291,6 +293,7 @@ export default function App() {
         {tab === 'trends' && <TrendsView trend={data.trends} surges={data.surges} focus={topic} onPick={onPickId} />}
         {tab === 'graph' && <GraphView url={url} setUrl={setUrl} now={now} onMode={setGraphMode} />}
         {tab === 'ask' && <AskView llmEnabled={data.mode === 'real' ? data.stats.llm_enabled : null} incoming={null} />}
+        {tab === 'studio' && <StudioView url={url} setUrl={setUrl} />}
         {tab === 'sources' && <SourcesView mode={data.mode} sources={data.sources} stats={data.stats} events={sse.events} sse={sse.state} now={now} />}
       </div>
 
