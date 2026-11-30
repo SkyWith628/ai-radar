@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AskView } from './components/AskView'
+import { GraphView } from './components/GraphView'
 import { RadarView } from './components/RadarView'
 import { SourcesView } from './components/SourcesView'
 import { StageBar } from './components/StageBar'
@@ -7,8 +8,10 @@ import { TrendsView } from './components/TrendsView'
 import { useRadarData } from './hooks/useApi'
 import { useEvents } from './hooks/useEvents'
 import { useFeedback } from './hooks/useFeedback'
+import type { GraphMode } from './hooks/useGraph'
 import { useReader } from './hooks/useReader'
 import { useUrlState } from './hooks/useUrlState'
+import { resolveEntityId } from './graph'
 import { MOCK_ITEMS } from './mock'
 import { SOURCES, STAGES } from './topics'
 import { relTime, useNow } from './time'
@@ -17,6 +20,7 @@ import type { ItemOut, SourceId, StageEventOut, Tab, TopicId } from './types'
 const TAB_LABEL: [Tab, string][] = [
   ['radar', 'RADAR'],
   ['trends', 'TRENDS'],
+  ['graph', 'GRAPH'],
   ['ask', 'ASK'],
   ['sources', 'SOURCES'],
 ]
@@ -115,6 +119,18 @@ export default function App() {
     },
     [setUrl],
   )
+  // 리더 엔티티 칩 → GRAPH 탭. 이름으로 노드 id 를 찾고, 없으면 검색창에 이름을 채워 연다.
+  const [graphMode, setGraphMode] = useState<GraphMode>('loading')
+  const onEntity = useCallback(
+    (name: string) => {
+      void (async () => {
+        const id = await resolveEntityId(name, dataRef.current.mode !== 'real')
+        setUrl(id !== null ? { tab: 'graph', center: id, find: '' } : { tab: 'graph', center: null, find: name })
+      })()
+    },
+    [setUrl],
+  )
+
   const toggleSrc = (id: SourceId) =>
     setEnabled((s) => {
       const n = new Set(s)
@@ -150,7 +166,17 @@ export default function App() {
             </a>
           ))}
         </nav>
-        {data.mode === 'real' ? (
+        {tab === 'graph' ? (
+          graphMode === 'real' ? (
+            <span className="badge real">실데이터 · 그래프</span>
+          ) : graphMode === 'mock' ? (
+            <span className="badge" title="노드·관계·수치는 모두 지어낸 예시입니다">예시 데이터</span>
+          ) : graphMode === 'empty' ? (
+            <span className="badge dim">엔티티 없음</span>
+          ) : (
+            <span className="badge dim">불러오는 중</span>
+          )
+        ) : data.mode === 'real' ? (
           <span className="badge real" title={data.updatedAt ? new Date(data.updatedAt).toLocaleString('ko-KR') : undefined}>
             실데이터{data.updatedAt ? ` · ${relTime(new Date(data.updatedAt).toISOString(), now)} 갱신` : ''}
           </span>
@@ -194,10 +220,12 @@ export default function App() {
           onPick={onPick}
           onPickId={onPickId}
           onAsk={onAsk}
+          onEntity={onEntity}
           now={now}
         />
       )}
       {tab === 'trends' && <TrendsView trend={data.trends} surges={data.surges} focus={topic} onPick={onPickId} />}
+      {tab === 'graph' && <GraphView url={url} setUrl={setUrl} now={now} onMode={setGraphMode} />}
       {tab === 'ask' && <AskView llmEnabled={data.mode === 'real' ? data.stats.llm_enabled : null} incoming={askIncoming} />}
       {tab === 'sources' && <SourcesView mode={data.mode} sources={data.sources} stats={data.stats} events={sse.events} sse={sse.state} now={now} />}
 
