@@ -202,3 +202,36 @@ export type RangeId = '24h' | '7d' | '30d'
 export type ListTab = 'notable' | 'all' | 'off'
 
 export type Density = 'comfortable' | 'compact'
+
+// ── 쇼츠(0단계): backend/src/ai_radar/schemas.py 와 1:1. 웹 담당이 나머지 타입을 채운다. ──
+export interface RenderItem {
+  item_id: number
+  title: string
+  source: SourceId
+  topic: TopicId | null
+  score: number | null
+  metrics: Record<string, number>
+}
+
+export interface RenderBeat {
+  kind: 'hook' | 'item' | 'take' | 'outro'
+  say: string
+  on_screen: string
+  start_s: number
+  end_s: number
+  item: RenderItem | null
+  numbers: string[]
+}
+
+export interface RenderProps {
+  short_id: number
+  format: 'signal3'
+  fps: number
+  width: number
+  height: number
+  duration_s: number
+  beats: RenderBeat[]
+  my_take: string
+  voice_url: string | null
+  date_label: string
+}

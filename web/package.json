@@ -11,10 +11,12 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@remotion/player": "4.0.543",
     "graphology": "0.26.0",
     "graphology-layout-forceatlas2": "0.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "remotion": "4.0.543",
     "sigma": "4.0.4"
   },
   "devDependencies": {

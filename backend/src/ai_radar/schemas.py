@@ -21,6 +21,19 @@
   GET  /entities/merge-suggestions?limit=20 -> list[MergeSuggestionOut]   (이름 임베딩 유사도 ≥ 0.92, 자동 병합 안 함)
   POST /entities/merge                  -> EntityOut  body: MergeIn   (from 의 별칭·언급을 into 로 옮기고 from 삭제)
   POST /entities/{id}/split-alias       -> EntityOut  body: SplitAliasIn (별칭을 새 노드로 떼어 냄, 관련 언급도 이동)
+
+쇼츠 0단계 (형식: signal3 = 오늘의 시그널 3):
+  GET   /shorts/candidates?limit=5      -> list[CandidateOut]  (후보 점수순, 이미 쓴 엔티티·주제 밖 제외)
+  GET   /shorts?status=                 -> list[ShortOut]
+  POST  /shorts                         -> ShortDetailOut  body: ShortCreateIn  (status=approved)
+  GET   /shorts/{id}                    -> ShortDetailOut  (최신 대본 + 원문 문장 s1..)
+  POST  /shorts/{id}/script             -> ShortDetailOut  (LLM 대본 생성 + 사실 확인, LLM 꺼짐 503)
+  PUT   /shorts/{id}/script             -> ShortDetailOut  body: ScriptIn (사람 편집 = 새 버전, 숫자 대조만 다시)
+  POST  /shorts/{id}/check              -> ShortDetailOut  (숫자 대조 + LLM 근거 대조 다시)
+  PATCH /shorts/{id}                    -> ShortOut  body: ShortPatchIn (상태 전환 규칙은 ShortStatus 주석)
+  POST  /shorts/{id}/voice              -> ShortOut  multipart file (음성, 길이를 재서 저장)
+  GET   /shorts/{id}/voice              -> audio 파일
+  GET   /shorts/{id}/props              -> RenderProps  (Remotion 입력, 장면 시각 계산 포함)
 """
 
 from datetime import datetime
@@ -197,3 +210,143 @@ class MergeIn(BaseModel):
 
 class SplitAliasIn(BaseModel):
     alias: str = Field(min_length=1, max_length=256)
+
+
+# ---------------------------------------------------------------- shorts (0단계)
+
+ShortFormat = Literal["signal3"]
+# approved → scripted(대본 있음) → reviewed(사람 확인 + my_take, fail 검사 없음) → voiced(음성 있음)
+# → rendered(render_path 있음) → ready(체크리스트 완료) → published(published_url 있음)
+# 뒤로 가는 전환은 언제나 허용(다시 고치기). 앞으로는 한 단계씩, 조건을 만족할 때만(409).
+ShortStatus = Literal[
+    "approved", "scripted", "reviewed", "voiced", "rendered", "ready", "published"
+]
+
+
+class SourceSentence(BaseModel):
+    id: str  # s1, s2 ... (항목마다 1부터)
+    text: str
+
+
+class ShortSource(BaseModel):
+    item_id: int
+    title: str
+    url: str
+    source: SourceId
+    topic: TopicId | None
+    score: float | None
+    metrics: dict[str, float]
+    sentences: list[SourceSentence]  # summary_ko + 본문 앞부분을 문장 단위로
+
+
+class Beat(BaseModel):
+    item_id: int | None  # 어느 항목에 대한 장면인지(훅·마무리는 None)
+    say: str = Field(min_length=1, max_length=300)  # 읽는 문장
+    on_screen: str = Field(max_length=40)  # 화면 문구
+    source_refs: list[str]  # "<item_id>:s3" 형식, 근거 문장
+
+
+class Check(BaseModel):
+    beat_index: int  # -1 = 훅
+    kind: Literal["number", "support"]
+    status: Literal["ok", "warn", "fail"]
+    detail: str
+
+
+class ScriptOut(BaseModel):
+    version: int
+    hook: str
+    beats: list[Beat]
+    title: str
+    description: str
+    hashtags: list[str]
+    checks: list[Check]
+    edited: bool
+    model: str | None
+    created_at: datetime
+
+
+class ScriptIn(BaseModel):
+    hook: str = Field(min_length=1, max_length=60)
+    beats: list[Beat] = Field(min_length=1, max_length=12)
+    title: str = Field(min_length=1, max_length=100)
+    description: str = Field(max_length=5000)
+    hashtags: list[str] = Field(max_length=15)
+
+
+class ShortOut(BaseModel):
+    id: int
+    format: ShortFormat
+    status: ShortStatus
+    item_ids: list[int]
+    title: str | None
+    my_take: str | None
+    has_voice: bool
+    voice_duration_s: float | None
+    render_path: str | None
+    published_url: str | None
+    ai_disclosed: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class ShortDetailOut(BaseModel):
+    short: ShortOut
+    script: ScriptOut | None
+    sources: list[ShortSource]
+    blocking: list[str]  # 다음 단계로 못 가는 이유(한국어), 없으면 []
+
+
+class ShortCreateIn(BaseModel):
+    format: ShortFormat = "signal3"
+    item_ids: list[int] = Field(min_length=1, max_length=3)
+
+
+class ShortPatchIn(BaseModel):
+    status: ShortStatus | None = None
+    my_take: str | None = Field(default=None, max_length=120)
+    title: str | None = Field(default=None, max_length=100)
+    render_path: str | None = None
+    published_url: str | None = None
+    ai_disclosed: bool | None = None
+
+
+class CandidateOut(BaseModel):
+    item: ItemOut
+    candidate_score: float  # 0..1
+    suggested_format: ShortFormat
+    reasons: list[str]  # 한국어 짧은 근거(예: "주목 0.75", "스타 +202")
+
+
+class RenderItem(BaseModel):
+    item_id: int
+    title: str
+    source: SourceId
+    topic: TopicId | None
+    score: float | None
+    metrics: dict[str, float]
+
+
+class RenderBeat(BaseModel):
+    kind: Literal["hook", "item", "take", "outro"]
+    say: str
+    on_screen: str
+    start_s: float
+    end_s: float
+    item: RenderItem | None
+    numbers: list[str]  # 화면에서 강조할 숫자(원문에 있는 것만)
+
+
+class RenderProps(BaseModel):
+    """Remotion 입력. 장면 시각은 음성 길이(있으면)에 맞춰 글자 수 비례로 나눈다."""
+
+    short_id: int
+    format: ShortFormat
+    fps: int  # 30
+    width: int  # 1080
+    height: int  # 1920
+    duration_s: float
+    beats: list[RenderBeat]
+    my_take: str
+    voice_url: str | None  # 같은 서버 기준 상대 경로 /api/shorts/{id}/voice
+    date_label: str  # "2026.11.30"
