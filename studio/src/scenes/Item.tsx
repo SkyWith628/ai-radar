@@ -5,7 +5,7 @@ import { C, FONT, METRIC_LABEL, SOURCE_NAME } from '../tokens.ts'
 import { Content, DotGrid, Header, enterStyle, fitSize, useEnter, useExit } from './common.tsx'
 import { TopicChip } from './TopicChip.tsx'
 
-const NUM_RE = /\d[\d,]*(?:\.\d+)?/g
+export const NUM_RE = /\d[\d,]*(?:\.\d+)?/g
 
 /** "39%→55%", "73,123", "2.8~9.8%p" 같은 문자열 안의 숫자만 0 에서 목표값까지 올린다(형식은 그대로). */
 export function countUp(text: string, t: number): string {

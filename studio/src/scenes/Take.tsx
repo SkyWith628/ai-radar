@@ -3,10 +3,11 @@ import { AbsoluteFill } from 'remotion'
 import { C, FONT, accentA } from '../tokens.ts'
 import { Content, Header, enterStyle, fitSize, useEnter, useExit } from './common.tsx'
 
-export function Take({ text, durationInFrames }: { text: string; durationInFrames: number }) {
+/** fadeOut=false: 영상의 마지막 장면일 때 끝까지 보여 준다(반복 재생이 검은 화면으로 끊기지 않게). */
+export function Take({ text, durationInFrames, fadeOut = true }: { text: string; durationInFrames: number; fadeOut?: boolean }) {
   const a = useEnter(0)
   const b = useEnter(5)
-  const exit = useExit(durationInFrames)
+  const exit = useExit(durationInFrames, fadeOut)
   const size = fitSize(text, [[24, 92], [44, 80], [70, 68], [96, 58]], 52)
 
   return (

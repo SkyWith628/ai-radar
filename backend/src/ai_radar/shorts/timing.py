@@ -6,6 +6,7 @@
 - 마무리 1.5초.
 - 음성이 있으면 훅 + 항목 + take 가 음성 길이와 같도록 항목·take 를 같은 비율로 늘이거나 줄인다
   (음성이 훅보다도 짧으면 훅까지 함께 줄인다). 전체 = 0.8 + 음성 길이 + 1.5.
+- signal1 은 인트로·마무리가 없다: 첫 프레임이 훅이고 take 에서 끝난다. 전체 = 음성 길이.
 """
 
 import re
@@ -13,7 +14,7 @@ from datetime import datetime
 from typing import Final
 from zoneinfo import ZoneInfo
 
-from ai_radar.schemas import RenderBeat, RenderItem, RenderProps, ScriptIn
+from ai_radar.schemas import RenderBeat, RenderItem, RenderProps, ScriptIn, ShortFormat
 
 FPS: Final = 30
 WIDTH: Final = 1080
@@ -55,7 +56,10 @@ def build_props(
     voice_duration_s: float | None,
     voice_url: str | None,
     now: datetime | None = None,
+    format: ShortFormat = "signal3",
+    visuals: list[str] | None = None,
 ) -> RenderProps:
+    framed = format == "signal3"  # 인트로·마무리가 있는 형식
     item_secs = [natural_seconds(b.say) for b in script.beats]
     take_s = max(TAKE_MIN_S, natural_seconds(my_take))
     hook_s = HOOK_S
@@ -72,7 +76,7 @@ def build_props(
             spoken = [s * factor for s in spoken]
 
     beats: list[RenderBeat] = []
-    t = INTRO_S
+    t = INTRO_S if framed else 0.0
 
     def add(kind: str, say: str, on_screen: str, secs: float, **kw: object) -> None:
         nonlocal t
@@ -96,11 +100,12 @@ def build_props(
         item = items.get(beat.item_id) if beat.item_id is not None else None
         add("item", beat.say, beat.on_screen, spoken[i], item=item, numbers=numbers.get(i, []))
     add("take", my_take, my_take, spoken[-1])
-    add("outro", OUTRO_TEXT, OUTRO_TEXT, OUTRO_S)
+    if framed:
+        add("outro", OUTRO_TEXT, OUTRO_TEXT, OUTRO_S)
 
     return RenderProps(
         short_id=short_id,
-        format="signal3",
+        format=format,
         fps=FPS,
         width=WIDTH,
         height=HEIGHT,
@@ -109,4 +114,5 @@ def build_props(
         my_take=my_take,
         voice_url=voice_url,
         date_label=date_label(now),
+        visuals=list(visuals or []),
     )

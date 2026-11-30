@@ -15,7 +15,7 @@ import type { RenderProps, Signal3Props } from '../src/props.ts'
 const STUDIO = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const REPO = resolve(STUDIO, '..')
 const RENDERS = join(homedir(), 'ai-radar-shorts', 'renders')
-const COMPOSITION_ID = 'signal3'
+const FORMATS = ['signal3', 'signal1']
 
 const { values: args } = parseArgs({
   options: {
@@ -93,7 +93,7 @@ async function checkVoice(p: RenderProps): Promise<void> {
 
 async function main() {
   const props = await loadProps()
-  if (props.format !== 'signal3') fail(`지원하지 않는 형식: ${props.format}`)
+  if (!FORMATS.includes(props.format)) fail(`지원하지 않는 형식: ${props.format}`)
   if (!props.beats?.length) fail('beats 가 비어 있습니다')
   const out = outputPath(props)
   await checkVoice(props)
@@ -104,7 +104,7 @@ async function main() {
   await ensureBrowser()
   console.log('· 번들 중…')
   const serveUrl = await bundle({ entryPoint: join(STUDIO, 'src', 'index.ts') })
-  const composition = await selectComposition({ serveUrl, id: COMPOSITION_ID, inputProps })
+  const composition = await selectComposition({ serveUrl, id: props.format, inputProps })
   console.log(`· ${composition.width}×${composition.height} ${composition.fps}fps ${composition.durationInFrames}프레임 → ${out}`)
 
   let last = -1

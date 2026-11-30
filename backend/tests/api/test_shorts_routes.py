@@ -8,15 +8,23 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_radar.api.deps import get_llm, get_settings
 from ai_radar.api.main import app
 from ai_radar.config import Settings
-from ai_radar.db.models import Cluster, Enrichment, Item, MetricSnapshot, Short
+from ai_radar.db.models import Cluster, Enrichment, Item, MetricSnapshot, Short, ShortScript
 from ai_radar.shorts import media
 from ai_radar.shorts.checks import SupportOut
-from ai_radar.shorts.script import DISCLOSURE, SCRIPT_VERSION, ScriptDraft
+from ai_radar.shorts.script import (
+    DISCLOSURE,
+    SCRIPT_VERSION,
+    SYSTEM,
+    SYSTEM_SIGNAL1,
+    TONE,
+    ScriptDraft,
+)
 
 NOW = datetime.now(UTC)
 
@@ -157,9 +165,12 @@ class FakeLLM:
     def __init__(self) -> None:
         self.calls: list[tuple[str, str, str]] = []  # (model, schema, user)
         self.beats: list[dict[str, Any]] = GOOD_BEATS
+        self.systems: list[str] = []
 
     async def parse(self, *, model, system, user, schema, max_tokens=1024):  # type: ignore[no-untyped-def]
         self.calls.append((model, schema.__name__, user))
+        if schema is ScriptDraft:
+            self.systems.append(system)
         if schema is ScriptDraft:
             return ScriptDraft(
                 hook="오늘의 AI 시그널",
@@ -604,3 +615,149 @@ async def test_final_props_requires_review_and_url_scheme(
     await _patch(client, sid, status="reviewed")
     assert (await client.get(f"/api/shorts/{sid}/props?final=true")).status_code == 200
     assert (await _patch(client, sid, published_url="javascript:alert(1)")).status_code == 422
+
+
+# ---------------------------------------------------------------- signal1(한 건 + 실물 화면)
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 16
+JPG = b"\xff\xd8\xff\xe0" + b"0" * 16
+WEBP = b"RIFF\x00\x00\x00\x00WEBPVP8 "
+
+
+async def _create1(client: AsyncClient, item_id: int = 1) -> int:
+    r = await client.post("/api/shorts", json={"format": "signal1", "item_ids": [item_id]})
+    assert r.status_code == 201, r.text
+    assert r.json()["short"]["format"] == "signal1"
+    return int(r.json()["short"]["id"])
+
+
+async def test_signal1_takes_exactly_one_item(
+    client: AsyncClient, db_session: AsyncSession, llm: FakeLLM
+) -> None:
+    await seed(db_session)
+    r = await client.post("/api/shorts", json={"format": "signal1", "item_ids": [1, 2]})
+    assert r.status_code == 422
+    r = await client.post("/api/shorts", json={"format": "nope", "item_ids": [1]})
+    assert r.status_code == 422
+    await _create1(client)
+
+
+async def test_signal1_script_uses_its_own_prompt(
+    client: AsyncClient, db_session: AsyncSession, llm: FakeLLM
+) -> None:
+    await seed(db_session)
+    llm.beats = [GOOD_BEATS[0]]
+    sid = await _create1(client)
+    r = await client.post(f"/api/shorts/{sid}/script")
+    assert r.status_code == 200, r.text
+    assert llm.systems[0] is SYSTEM_SIGNAL1 and TONE in SYSTEM_SIGNAL1 and TONE in SYSTEM
+    row = await db_session.scalar(select(ShortScript).where(ShortScript.short_id == sid))
+    assert row is not None and row.prompt_version == "short1-v1"
+
+    other = (await _create(client, [1]))["short"]["id"]
+    await client.post(f"/api/shorts/{other}/script")
+    row = await db_session.scalar(select(ShortScript).where(ShortScript.short_id == other))
+    assert row is not None and row.prompt_version == SCRIPT_VERSION
+
+
+async def test_signal1_props_have_no_intro_or_outro(
+    client: AsyncClient, db_session: AsyncSession, llm: FakeLLM, media_dir: Path
+) -> None:
+    await seed(db_session)
+    llm.beats = [GOOD_BEATS[0]]
+    sid = await _create1(client)
+    await client.post(f"/api/shorts/{sid}/script")
+    await _patch(client, sid, my_take="직접 써 볼 생각이다")
+    url = f"/api/shorts/{sid}/props"
+
+    p = (await client.get(url)).json()
+    assert p["format"] == "signal1" and p["visuals"] == []
+    assert [b["kind"] for b in p["beats"]] == ["hook", "item", "take"]
+    assert p["beats"][0]["start_s"] == 0 and p["beats"][0]["end_s"] == 2.0
+    assert p["duration_s"] == p["beats"][-1]["end_s"]
+
+    await client.post(
+        f"/api/shorts/{sid}/voice",
+        files={"file": ("v.wav", b"RIFF", "audio/wav")},
+        data={"duration_s": "30"},
+    )
+    r = await client.post(f"/api/shorts/{sid}/visuals", files={"file": ("a.png", PNG, "image/png")})
+    assert r.status_code == 201
+    p = (await client.get(url)).json()
+    assert p["duration_s"] == pytest.approx(30)  # 인트로·마무리 없이 음성 길이 그대로
+    assert p["visuals"] == [v["url"] for v in r.json()]
+
+
+async def test_visuals_validation_storage_and_stale_render(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    llm: FakeLLM,
+    media_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await seed(db_session)
+    sid = await _create1(client)
+    url = f"/api/shorts/{sid}/visuals"
+    assert (await client.get(url)).json() == []
+    assert (await client.get("/api/shorts/9999/visuals")).status_code == 404
+    # signal3 는 화면을 쓰지 않는다: 올리지 못하게 막아 렌더가 무효가 되지 않게 한다
+    s3 = (await _create(client, [1]))["short"]["id"]
+    r = await client.post(f"/api/shorts/{s3}/visuals", files={"file": ("a.png", PNG, "image/png")})
+    assert r.status_code == 409 and "signal1" in r.json()["detail"]
+
+    def up(data: bytes, name: str = "a.png", ctype: str = "image/png"):  # type: ignore[no-untyped-def]
+        return client.post(url, files={"file": (name, data, ctype)})
+
+    assert (await up(b"")).status_code == 422
+    assert (await up(b"<svg onload=alert(1)>", ctype="image/png")).status_code == 415
+    assert (await up(b"GIF89a....", ctype="image/gif")).status_code == 415
+    monkeypatch.setattr(media, "MAX_VISUAL_BYTES", 10)
+    assert (await up(PNG)).status_code == 413
+    monkeypatch.undo()
+    assert _tree(media_dir) == []
+
+    # 형식은 내용으로 정한다: 이름·Content-Type 이 달라도 jpg 로 저장된다
+    r = await up(JPG, name="../../evil.html", ctype="text/html")
+    assert r.status_code == 201
+    first = r.json()[0]
+    assert first["name"].endswith(".jpg") and first["url"] == f"{url}/{first['name']}"
+    assert not [n for n in _tree(media_dir.parent) if "evil" in n]
+    got = await client.get(first["url"])
+    assert got.status_code == 200 and got.content == JPG
+    assert got.headers["content-type"] == "image/jpeg"
+
+    await up(PNG)
+    names = [v["name"] for v in (await up(WEBP)).json()]
+    assert [n.rsplit(".", 1)[1] for n in names] == ["jpg", "png", "webp"]  # 올린 순서
+    assert (await up(PNG)).status_code == 201
+    r = await up(PNG)
+    assert r.status_code == 409 and "4장" in r.json()["detail"]
+
+    for bad in ("..%2F..%2Fetc%2Fpasswd", "x.png", "1.gif"):
+        assert (await client.get(f"{url}/{bad}")).status_code == 404
+        assert (await client.delete(f"{url}/{bad}")).status_code == 404
+
+    # 화면이 바뀌면 옛 렌더는 무효: rendered → voiced
+    row = await db_session.get(Short, sid)
+    assert row is not None
+    row.status, row.my_take, row.voice_path = "rendered", "한 줄", f"voice/{sid}.mp3"
+    row.render_path = "out/x.mp4"
+    db_session.add(
+        ShortScript(
+            short_id=sid, version=1, hook="h", beats=[], title="t", description="", hashtags=[]
+        )
+    )
+    await db_session.commit()
+    all4 = [v["name"] for v in (await client.get(url)).json()]
+    assert all4[:3] == names
+    r = await client.delete(f"{url}/{all4[0]}")
+    assert r.status_code == 200 and [v["name"] for v in r.json()] == all4[1:]
+    await db_session.refresh(row)
+    assert row.render_path is None and row.status == "voiced"
+
+    # 올릴 때도 같다
+    row.status, row.render_path = "rendered", "out/y.mp4"
+    await db_session.commit()
+    assert (await up(PNG)).status_code == 201
+    await db_session.refresh(row)
+    assert row.render_path is None and row.status == "voiced"

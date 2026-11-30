@@ -1,0 +1,94 @@
+{
+  "short_id": 0,
+  "format": "signal1",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "duration_s": 27.0,
+  "beats": [
+    {
+      "kind": "hook",
+      "say": "6400만 파라미터 LLM을 직접 학습시킨다고?",
+      "on_screen": "6400만 파라미터 LLM?",
+      "start_s": 0,
+      "end_s": 2.0,
+      "item": null,
+      "numbers": []
+    },
+    {
+      "kind": "item",
+      "say": "깃허브의 미니마인드는 초소형 언어 모델을 처음부터 끝까지 직접 짜 보는 프로젝트입니다.",
+      "on_screen": "minimind",
+      "start_s": 2.0,
+      "end_s": 9.5,
+      "item": {
+        "item_id": 134,
+        "title": "jingyaogong/minimind",
+        "source": "github",
+        "topic": "MODEL",
+        "score": 0.81,
+        "metrics": {
+          "stars": 73123,
+          "stars_today": 202
+        }
+      },
+      "numbers": []
+    },
+    {
+      "kind": "item",
+      "say": "사전학습, 미세조정, 강화학습까지 전 과정을 순수 파이토치 코드로 공개했습니다.",
+      "on_screen": "사전학습부터 강화학습까지",
+      "start_s": 9.5,
+      "end_s": 16.5,
+      "item": {
+        "item_id": 134,
+        "title": "jingyaogong/minimind",
+        "source": "github",
+        "topic": "MODEL",
+        "score": 0.81,
+        "metrics": {
+          "stars": 73123,
+          "stars_today": 202
+        }
+      },
+      "numbers": []
+    },
+    {
+      "kind": "item",
+      "say": "스타는 7만 3천 개를 넘었고 오늘만 202개가 늘었습니다.",
+      "on_screen": "오늘만 +202",
+      "start_s": 16.5,
+      "end_s": 22.0,
+      "item": {
+        "item_id": 134,
+        "title": "jingyaogong/minimind",
+        "source": "github",
+        "topic": "MODEL",
+        "score": 0.81,
+        "metrics": {
+          "stars": 73123,
+          "stars_today": 202
+        }
+      },
+      "numbers": [
+        "73,123"
+      ]
+    },
+    {
+      "kind": "take",
+      "say": "큰 모델을 부르기만 하던 사람에게 가장 싼 공부 재료다.",
+      "on_screen": "",
+      "start_s": 22.0,
+      "end_s": 27.0,
+      "item": null,
+      "numbers": []
+    }
+  ],
+  "my_take": "큰 모델을 부르기만 하던 사람에게 가장 싼 공부 재료다.",
+  "voice_url": null,
+  "date_label": "2026.11.30",
+  "visuals": [
+    "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%271200%27%20height%3D%27720%27%3E%3Crect%20width%3D%271200%27%20height%3D%27720%27%20fill%3D%27%230d1117%27/%3E%3Crect%20width%3D%271200%27%20height%3D%2796%27%20fill%3D%27%23161b22%27/%3E%3Ccircle%20cx%3D%2760%27%20cy%3D%2748%27%20r%3D%2716%27%20fill%3D%27%234FD1E0%27/%3E%3Ctext%20x%3D%2796%27%20y%3D%2760%27%20font-family%3D%27monospace%27%20font-size%3D%2734%27%20fill%3D%27%23e6edf3%27%3Ejingyaogong/minimind%3C/text%3E%3Crect%20x%3D%2748%27%20y%3D%27150%27%20width%3D%27900%27%20height%3D%2734%27%20rx%3D%278%27%20fill%3D%27%2330363d%27/%3E%3Crect%20x%3D%2748%27%20y%3D%27224%27%20width%3D%27700%27%20height%3D%2734%27%20rx%3D%278%27%20fill%3D%27%2330363d%27/%3E%3Crect%20x%3D%2748%27%20y%3D%27298%27%20width%3D%271040%27%20height%3D%2734%27%20rx%3D%278%27%20fill%3D%27%2321262d%27/%3E%3Crect%20x%3D%2748%27%20y%3D%27372%27%20width%3D%27520%27%20height%3D%2734%27%20rx%3D%278%27%20fill%3D%27%23238636%27/%3E%3Crect%20x%3D%2748%27%20y%3D%27446%27%20width%3D%27860%27%20height%3D%2734%27%20rx%3D%278%27%20fill%3D%27%2321262d%27/%3E%3Crect%20x%3D%2748%27%20y%3D%27520%27%20width%3D%27640%27%20height%3D%2734%27%20rx%3D%278%27%20fill%3D%27%2321262d%27/%3E%3C/svg%3E",
+    "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%271200%27%20height%3D%27720%27%3E%3Crect%20width%3D%271200%27%20height%3D%27720%27%20fill%3D%27%230d1117%27/%3E%3Crect%20width%3D%271200%27%20height%3D%2796%27%20fill%3D%27%23161b22%27/%3E%3Ccircle%20cx%3D%2760%27%20cy%3D%2748%27%20r%3D%2716%27%20fill%3D%27%23D9B36E%27/%3E%3Ctext%20x%3D%2796%27%20y%3D%2760%27%20font-family%3D%27monospace%27%20font-size%3D%2734%27%20fill%3D%27%23e6edf3%27%3Etrain_pretrain.py%3C/text%3E%3Crect%20x%3D%2748%27%20y%3D%27150%27%20width%3D%27420%27%20height%3D%2734%27%20rx%3D%278%27%20fill%3D%27%238957e5%27/%3E%3Crect%20x%3D%2748%27%20y%3D%27224%27%20width%3D%27980%27%20height%3D%2734%27%20rx%3D%278%27%20fill%3D%27%2330363d%27/%3E%3Crect%20x%3D%2748%27%20y%3D%27298%27%20width%3D%27760%27%20height%3D%2734%27%20rx%3D%278%27%20fill%3D%27%2330363d%27/%3E%3Crect%20x%3D%2748%27%20y%3D%27372%27%20width%3D%27880%27%20height%3D%2734%27%20rx%3D%278%27%20fill%3D%27%231f6feb%27/%3E%3Crect%20x%3D%2748%27%20y%3D%27446%27%20width%3D%27560%27%20height%3D%2734%27%20rx%3D%278%27%20fill%3D%27%2330363d%27/%3E%3Crect%20x%3D%2748%27%20y%3D%27520%27%20width%3D%27940%27%20height%3D%2734%27%20rx%3D%278%27%20fill%3D%27%2330363d%27/%3E%3C/svg%3E"
+  ]
+}

@@ -22,7 +22,7 @@
   POST /entities/merge                  -> EntityOut  body: MergeIn   (from 의 별칭·언급을 into 로 옮기고 from 삭제)
   POST /entities/{id}/split-alias       -> EntityOut  body: SplitAliasIn (별칭을 새 노드로 떼어 냄, 관련 언급도 이동)
 
-쇼츠 0단계 (형식: signal3 = 오늘의 시그널 3):
+쇼츠 0단계 (형식: signal3 = 오늘의 시그널 3, signal1 = 한 편에 시그널 1건 + 실물 화면):
   GET   /shorts/candidates?limit=5      -> list[CandidateOut]  (후보 점수순, 이미 쓴 엔티티·주제 밖 제외)
   GET   /shorts?status=                 -> list[ShortOut]
   POST  /shorts                         -> ShortDetailOut  body: ShortCreateIn  (status=approved)
@@ -34,12 +34,16 @@
   POST  /shorts/{id}/voice              -> ShortOut  multipart file + duration_s(브라우저가 잰 길이, 초)
   GET   /shorts/{id}/voice              -> audio 파일
   GET   /shorts/{id}/props              -> RenderProps  (Remotion 입력, 장면 시각 계산 포함)
+  GET   /shorts/{id}/visuals            -> list[VisualOut]  (실물 화면 이미지, 올린 순서)
+  POST  /shorts/{id}/visuals            -> list[VisualOut]  multipart file(png·jpg·webp, 8MB, 최대 4장)
+  GET   /shorts/{id}/visuals/{name}     -> image 파일
+  DELETE /shorts/{id}/visuals/{name}    -> list[VisualOut]
 """
 
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from ai_radar.topics import ItemKind, SourceId, TopicId
 
@@ -214,7 +218,8 @@ class SplitAliasIn(BaseModel):
 
 # ---------------------------------------------------------------- shorts (0단계)
 
-ShortFormat = Literal["signal3"]
+# signal3: 항목 1~3개 묶음(인트로·마무리 있음) / signal1: 항목 1개, 실물 화면 중심(인트로·마무리 없음)
+ShortFormat = Literal["signal3", "signal1"]
 # approved → scripted(대본 있음) → reviewed(사람 확인 + my_take, fail 검사 없음) → voiced(음성 있음)
 # → rendered(render_path 있음) → ready(체크리스트 완료) → published(published_url 있음)
 # 뒤로 가는 전환은 언제나 허용(다시 고치기). 앞으로는 한 단계씩, 조건을 만족할 때만(409).
@@ -301,6 +306,17 @@ class ShortCreateIn(BaseModel):
     format: ShortFormat = "signal3"
     item_ids: list[int] = Field(min_length=1, max_length=3)
 
+    @model_validator(mode="after")
+    def _one_item_for_signal1(self) -> "ShortCreateIn":
+        if self.format == "signal1" and len(set(self.item_ids)) != 1:
+            raise ValueError("signal1 은 항목 1개만 다룹니다.")
+        return self
+
+
+class VisualOut(BaseModel):
+    name: str  # 서버가 붙인 파일 이름(올린 순서대로 정렬된다)
+    url: str  # 같은 서버 기준 상대 경로 /api/shorts/{id}/visuals/{name}
+
 
 class ShortPatchIn(BaseModel):
     status: ShortStatus | None = None
@@ -350,4 +366,5 @@ class RenderProps(BaseModel):
     beats: list[RenderBeat]
     my_take: str
     voice_url: str | None  # 같은 서버 기준 상대 경로 /api/shorts/{id}/voice
+    visuals: list[str] = []  # 실물 화면 이미지 상대 경로(signal1). 장면 순서대로 돌려 쓴다
     date_label: str  # "2026.11.30"

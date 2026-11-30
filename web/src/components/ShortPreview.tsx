@@ -1,8 +1,9 @@
-// 쇼츠 미리보기: studio/ 의 Remotion 구성(Signal3)을 @remotion/player 로 그대로 띄운다.
+// 쇼츠 미리보기: studio/ 의 Remotion 구성(format 에 따라 Signal3 · Signal1)을 @remotion/player 로 그대로 띄운다.
 // 계약: props 는 /api/shorts/{id}/props 응답(RenderProps)을 그대로 받는다. 음성(/api/...)은 현재 페이지 주소 기준으로 푼다.
 // 글꼴은 index.html 이 불러 둔 Geist · Geist Mono · IBM Plex Sans KR 을 쓴다(렌더용 글꼴 로더는 studio 쪽에만).
 import { Player } from '@remotion/player'
 import { useMemo } from 'react'
+import { Signal1 } from '../../../studio/src/Signal1.tsx'
 import { Signal3 } from '../../../studio/src/Signal3.tsx'
 import { videoConfigOf, type Signal3Props } from '../../../studio/src/props.ts'
 import type { RenderProps } from '../types'
@@ -22,7 +23,7 @@ export function ShortPreview({ props, showSafeArea = false }: { props: RenderPro
   const v = videoConfigOf(props)
   return (
     <Player
-      component={Signal3}
+      component={props.format === 'signal1' ? Signal1 : Signal3}
       inputProps={inputProps}
       durationInFrames={v.durationInFrames}
       fps={v.fps}

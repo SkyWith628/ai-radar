@@ -4,6 +4,9 @@
 export type TopicId = 'AGENT' | 'RAG' | 'MODEL' | 'SERVE' | 'CV' | 'POLICY' | 'TOOL'
 export type SourceId = 'github' | 'hf' | 'arxiv' | 'hn' | 'reddit' | 'blog'
 
+/** signal3: 항목 1~3개 묶음 / signal1: 항목 1개 + 실물 화면(인트로·마무리 없음). */
+export type ShortFormat = 'signal3' | 'signal1'
+
 export type RenderItem = {
   item_id: number
   title: string
@@ -25,7 +28,7 @@ export type RenderBeat = {
 
 export type RenderProps = {
   short_id: number
-  format: 'signal3'
+  format: ShortFormat
   fps: number
   width: number
   height: number
@@ -34,6 +37,8 @@ export type RenderProps = {
   my_take: string
   voice_url: string | null
   date_label: string
+  /** 실물 화면 이미지 주소(signal1). 장면 순서대로 돌려 쓴다. 옛 props 에는 없을 수 있다. */
+  visuals?: string[]
 }
 
 /** 구성 입력 = 서버 props + 화면 전용 옵션. */
@@ -58,11 +63,13 @@ export function videoConfigOf(p: RenderProps) {
   }
 }
 
-/** 상대 경로 voice_url 을 절대 주소로. 풀 수 없으면 null(소리 없이 렌더). */
+/** 상대 경로 voice_url · visuals 를 절대 주소로. 풀 수 없으면 null(소리·그림 없이 렌더). */
 export function resolveVoiceUrl(voiceUrl: string | null, baseUrl?: string | null): string | null {
   if (!voiceUrl) return null
-  if (/^https?:\/\//.test(voiceUrl)) return voiceUrl
+  if (/^(https?:\/\/|data:image\/)/.test(voiceUrl)) return voiceUrl
   const base = baseUrl || (typeof window !== 'undefined' ? window.location.origin : '')
   if (!base) return null
   return new URL(voiceUrl, base.endsWith('/') ? base : `${base}/`).toString()
 }
+
+export const resolveMediaUrl = resolveVoiceUrl

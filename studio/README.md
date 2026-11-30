@@ -1,6 +1,10 @@
 # studio: AI Radar 쇼츠 영상
 
-"오늘의 시그널 3" (format `signal3`) 세로 쇼츠(1080×1920, 30fps, 약 45초)를 Remotion으로 만든다.
+세로 쇼츠(1080×1920, 30fps)를 Remotion으로 만든다. 형식은 둘이고 구성 id 가 `RenderProps.format` 과 같다.
+
+- `signal3` "오늘의 시그널 3": 항목 1~3개 묶음, 인트로·머리줄·마무리 있음, 약 45초.
+- `signal1` "시그널 1": 항목 1개. 첫 프레임이 훅 문구(숫자 강조)이고 0.8초 뒤 실물 화면이 튀어나온다. 이어서 실물 화면 장면들, 「내 생각」에서 끝난다(인트로·마무리 없음, 약 35초). 실물 화면은 `RenderProps.visuals`(STUDIO 탭에서 올린 캡처)를 장면 순서대로 돌려 쓰고, 없으면 글자·숫자만 보여 준다.
+
 입력은 `GET /api/shorts/{id}/props` 의 `RenderProps` (원본은 `backend/src/ai_radar/schemas.py`)이고, 대시보드 미리보기(`web/src/components/ShortPreview.tsx`)도 같은 컴포넌트를 `@remotion/player` 로 띄운다.
 
 ## 명령
@@ -10,6 +14,7 @@ npm --prefix studio install                       # 버전 고정(remotion·@rem
 npm --prefix studio run typecheck
 npm --prefix studio run studio                    # Remotion Studio (fixtures/sample-props.json 이 기본 props)
 npm --prefix studio run render:sample             # → ~/ai-radar-shorts/renders/sample.mp4
+npm --prefix studio run render -- --props studio/fixtures/sample-props-signal1.json   # signal1 샘플
 npm --prefix studio run render -- --short 12      # → ~/ai-radar-shorts/renders/YYYY-MM-DD/short-12.mp4
 npm --prefix studio run render -- --short 12 --api http://localhost:5173 --out ~/Desktop
 ```
@@ -28,12 +33,13 @@ npm --prefix studio run render -- --short 12 --api http://localhost:5173 --out ~
 
 | 파일 | 역할 |
 |---|---|
-| `src/Signal3.tsx` | 구성. 장면 배치 · 인트로 · 자막 · 음성 · 안전 영역 |
-| `src/scenes/*` | Intro(신호 줄) · Hook · Item · Take · Outro · Captions · SafeArea |
+| `src/Signal3.tsx` | signal3 구성. 장면 배치 · 인트로 · 자막 · 음성 · 안전 영역 |
+| `src/Signal1.tsx` | signal1 구성. 장면 배치(`placeBeats` 공용) · 실물 화면 배정 · 자막 · 음성 |
+| `src/scenes/*` | Intro(신호 줄) · Hook · Item · Take · Outro · Captions · SafeArea · Shot(signal1 의 HookOne · Shot) |
 | `src/props.ts` | `RenderProps` TS 거울 + `Signal3Props`(`baseUrl`, `showSafeArea`) + `videoConfigOf` |
 | `src/tokens.ts` | 레이더 시안 색·글꼴·주제 색 (`web/src/index.css` · `topics.ts` 와 같은 값) · 안전 영역 |
 | `src/fonts.ts` | 렌더·Studio 전용 글꼴 로딩(Geist, Geist Mono, IBM Plex Sans KR). 웹은 index.html 의 글꼴을 쓴다 |
-| `src/Root.tsx` | `<Composition id="signal3">`, 길이·크기는 `calculateMetadata` 로 props 에서 |
+| `src/Root.tsx` | `<Composition id="signal3">` · `<Composition id="signal1">`, 길이·크기는 `calculateMetadata` 로 props 에서 |
 
 ### 시간
 
