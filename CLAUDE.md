@@ -42,8 +42,9 @@ npm --prefix studio run render -- --short <id> --api http://localhost:5173  # �
 - 기사·README 본문은 외부 입력이라 프롬프트 인젝션 가능: 데이터 블록으로 감싸고 출력은 JSON 스키마로 검증한다.
 - GitHub 트렌딩은 공식 API가 없다(페이지 파싱). Reddit은 RSS로 시작. 소스별 이용약관·rate limit은 구현 시 공식 문서로 확인한다.
 - 상시 구동: 잠자기 해제, Docker 자동 시작, DB 일일 백업이 필요하다.
+- Windows 는 스마트 앱 컨트롤이 `uv run mypy`(서명 없는 바이너리)를 막는다: 파이썬 도구는 `node scripts/pyrun.mjs <ruff|mypy|pytest> …` 로 돌린다(Windows 는 컨테이너, 그 외는 로컬 uv). 정책은 끄지 않는다.
 - web 은 쇼츠 미리보기로 `studio/src` 를 import 한다: 로컬 typecheck·build 전에 `npm --prefix studio ci`, Docker 웹 빌드는 레포 루트 컨텍스트.
 
 ## 현재 단계
-- 지금: MVP·지식그래프 1단계·분류 v2·대시보드 D·쇼츠 0단계 완료. 쇼츠 형식은 `signal3`(묶음)·`signal1`(한 건 + 실물 화면) 둘이고 대본은 구어체(실데이터 #3 으로 프리뷰까지 확인). 임시로 MacBook에서 docker compose 상시 구동 중(Windows 데스크탑으로 이전 예정)
-- 다음: ⓪ signal1 쇼츠 #3 을 게시용으로 완성(진짜 my_take·캡처 교체·녹음·최종 렌더)해 signal3 와 조회수 비교 ① Windows 데스크탑 이전(docs/deploy-windows.md, 사용자가 직접 진행) 뒤 Mac 스택 내리기 ② eval 라벨 50건으로 점수·분류 검증 ③ 근접 중복 임계값(0.82) 실데이터 튜닝 ④ Reddit 수집(OAuth 필요 여부) ⑤ 지식그래프 2단계(관계 종류)
+- 지금: MVP·지식그래프 1단계·분류 v2·대시보드 D·쇼츠 0단계 완료. 쇼츠 형식은 `signal3`(묶음)·`signal1`(한 건 + 실물 화면) 둘이고 대본은 구어체(실데이터 #3 으로 프리뷰까지 확인). Windows 데스크탑에서 docker compose 상시 구동 중(2026-12-01 빈 DB로 새로 시작, 백업·헬스체크는 작업 스케줄러). 쇼츠 #3·이전 피드백은 MacBook DB 볼륨에만 있다
+- 다음: ⓪ Windows 이전 마무리(사용자가 직접, docs/deploy-windows.md 6·7·9절): Mac 스택 내리기·Docker 자동 시작·Tailscale serve·재부팅 복구 확인 ① signal1 쇼츠 한 편을 게시용으로 완성(진짜 my_take·로그아웃 캡처·녹음·최종 렌더)해 signal3 와 조회수 비교. #3 은 Mac 에서 마무리하거나 새 데이터로 새 편 ② eval 라벨 50건으로 점수·분류 검증 ③ 근접 중복 임계값(0.82) 실데이터 튜닝 ④ Reddit 수집(OAuth 필요 여부) ⑤ 지식그래프 2단계(관계 종류)
