@@ -43,5 +43,5 @@ docker compose up -d --build                                           # 상시 
 - 상시 구동: 잠자기 해제, Docker 자동 시작, DB 일일 백업이 필요하다.
 
 ## 현재 단계
-- 지금: MVP 전체 구현(수집기 8종·파이프라인·LLM 보강·API·SSE·대시보드 4탭·운영 스크립트), docker compose 상시 구동 중. LLM 키 미설정이라 요약·점수 비어 있음
-- 다음: ① `.env`에 LLM 키·모델 ID 넣고 실제 요약 품질 확인 + eval 라벨 50건 ② 근접 중복 임계값(0.82) 실데이터로 튜닝 ③ Reddit 수집(OAuth 필요 여부) ④ web 포트 LAN 노출 → `tailscale serve` 전환 검토
+- 지금: MVP + 지식그래프 1단계 완료, LLM 보강 동작 중(Haiku 5.5). 임시로 MacBook에서 docker compose 상시 구동 중. 상시 구동 기기는 Windows 데스크탑으로 이전 예정
+- 다음: ① Windows 데스크탑 이전(docs/deploy-windows.md, 사용자가 직접 진행) 뒤 Mac 스택 내리기 ② eval 라벨 50건으로 점수·분류 검증 ③ 근접 중복 임계값(0.82) 실데이터 튜닝 ④ Reddit 수집(OAuth 필요 여부) ⑤ 지식그래프 2단계(관계 종류)

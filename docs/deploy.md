@@ -1,5 +1,7 @@
 # 상시 구동 가이드 (macOS + Docker Desktop + Tailscale)
 
+> Windows 데스크탑에서 돌린다면 [deploy-windows.md](deploy-windows.md)를 본다. 이 문서는 macOS 기준이다.
+
 집 데스크탑(Apple Silicon Mac)에서 AI Radar를 24시간 돌리고, 휴대폰·노트북에서 Tailscale로 여는 절차. 공용 포트는 열지 않는다.
 
 ## 1. 사전 준비

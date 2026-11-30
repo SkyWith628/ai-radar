@@ -56,7 +56,9 @@ services:
     restart: unless-stopped
     logging: *logging
     ports:
-      - "5173:80"
+      # WEB_BIND=127.0.0.1 이면 이 PC 에서만 열리고 휴대폰은 `tailscale serve` 로 들어온다(권장).
+      # 비우면 0.0.0.0: 같은 공유기의 다른 기기에서도 열린다(인증 없음).
+      - "${WEB_BIND:-0.0.0.0}:5173:80"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
       interval: 30s
