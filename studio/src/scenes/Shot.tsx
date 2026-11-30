@@ -126,7 +126,9 @@ export function Shot({ beat, visual, durationInFrames }: { beat: RenderBeat; vis
   const meta = useEnter(14)
   const exit = useExit(durationInFrames)
   const headline = beat.on_screen || beat.item?.title || ''
-  const numbers = beat.numbers.slice(0, 2).filter((n) => !headline.includes(n))
+  // 숫자에는 단위가 없다("40", "33.9"). 실물 화면이 있으면 문구와 화면이 근거이므로 따로 크게 띄우지 않고,
+  // 화면이 없을 때만 문구에 없는 숫자 하나를 크게 보여 준다.
+  const numbers = visual || /\d/.test(headline) ? [] : beat.numbers.slice(0, 1)
   const count = interpolate(frame, [10, 34], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) })
   const progress = interpolate(frame, [0, durationInFrames], [0, 1], { extrapolateRight: 'clamp' })
   const headSize = fitSize(headline, [[8, 116], [12, 100], [16, 88]], 76)
