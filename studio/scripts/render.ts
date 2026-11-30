@@ -57,7 +57,7 @@ async function loadProps(): Promise<RenderProps> {
   if (args.props) return JSON.parse(readFileSync(resolve(STUDIO, expandHome(args.props)), 'utf8')) as RenderProps
   if (!args.short) fail('--short <id> 또는 --props <file> 가 필요합니다')
   if (!/^\d+$/.test(args.short)) fail(`--short 는 숫자여야 합니다: ${args.short}`)
-  const url = `${api}/api/shorts/${args.short}/props`
+  const url = `${api}/api/shorts/${args.short}/props?final=true` // 검토를 통과한 대본만 렌더
   let res: Response
   try {
     res = await fetch(url)

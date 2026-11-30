@@ -23,7 +23,7 @@ HOOK_S: Final = 2.0
 OUTRO_S: Final = 1.5
 TAKE_MIN_S: Final = 4.0
 CHARS_PER_S: Final = 5.5
-OUTRO_TEXT: Final = "주간 정리는 뉴스레터에서"
+OUTRO_TEXT: Final = "내일도 시그널 3로 만나요"  # 없는 채널(뉴스레터 등)을 안내하지 않는다
 SEOUL: Final = ZoneInfo("Asia/Seoul")
 
 _SPOKEN = re.compile(r"[\s\W_]+", re.UNICODE)

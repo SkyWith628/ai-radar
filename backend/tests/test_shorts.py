@@ -10,7 +10,13 @@ import pytest
 from ai_radar.db.models import Enrichment, Item
 from ai_radar.schemas import Beat, Check, RenderItem, ScriptIn, ShortSource, SourceSentence
 from ai_radar.shorts import checks, media, timing
-from ai_radar.shorts.script import DISCLOSURE, ScriptDraft, build_user, to_script_in
+from ai_radar.shorts.script import (
+    DISCLOSURE,
+    ScriptDraft,
+    build_user,
+    generate_script,
+    to_script_in,
+)
 from ai_radar.shorts.sources import item_sentences, parse_ref, split_sentences
 
 # ---------------------------------------------------------------- 문장
@@ -298,3 +304,39 @@ def test_save_voice_stays_inside_media_dir(tmp_path: Path) -> None:
     assert media.voice_file(str(tmp_path), None) is None
     with pytest.raises(ValueError):
         media.inside(tmp_path.resolve(), "voice/../../x")
+
+
+class DraftParser:
+    """대본 초안을 차례로 돌려주는 가짜 LLM."""
+
+    def __init__(self, drafts: list[ScriptDraft]) -> None:
+        self.drafts = drafts
+        self.users: list[str] = []
+
+    async def parse(self, *, model, system, user, schema, max_tokens=1024):  # type: ignore[no-untyped-def]
+        self.users.append(user)
+        return self.drafts[len(self.users) - 1]
+
+
+def _draft(say: str) -> ScriptDraft:
+    return ScriptDraft(
+        hook="오늘의 시그널",
+        beats=[{"item_id": 1, "say": say, "on_screen": "A", "source_refs": ["1:s1"]}],  # type: ignore[list-item]
+        title="t",
+        description="d",
+        hashtags=["#ai"],
+    )
+
+
+async def test_generate_script_retries_once_when_too_long() -> None:
+    long, short = _draft("가" * 250), _draft("가" * 100)
+    llm = DraftParser([long, short])
+    out = await generate_script(llm, "m", SOURCES)
+    assert len(llm.users) == 2 and "250자" in llm.users[1]
+    assert out.beats[0].say == "가" * 100
+
+
+async def test_generate_script_no_retry_when_short() -> None:
+    llm = DraftParser([_draft("가" * 100)])
+    await generate_script(llm, "m", SOURCES)
+    assert len(llm.users) == 1

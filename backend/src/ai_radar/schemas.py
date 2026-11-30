@@ -307,7 +307,8 @@ class ShortPatchIn(BaseModel):
     my_take: str | None = Field(default=None, max_length=120)
     title: str | None = Field(default=None, max_length=100)
     render_path: str | None = None
-    published_url: str | None = None
+    # 화면이 <a href> 로 그리므로 http(s) 만 받는다(javascript: 등 차단)
+    published_url: str | None = Field(default=None, max_length=500, pattern=r"^https?://\S+$")
     ai_disclosed: bool | None = None
 
 

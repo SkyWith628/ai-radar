@@ -22,6 +22,8 @@ AUDIO_TYPES: Final[dict[str, str]] = {
     "audio/mp4": "m4a",
     "audio/x-m4a": "m4a",
     "audio/wav": "wav",
+    "audio/x-wav": "wav",
+    "audio/wave": "wav",
     "audio/webm": "webm",
     "audio/ogg": "ogg",
 }

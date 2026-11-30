@@ -11,10 +11,12 @@ from pydantic import BaseModel, Field
 from ai_radar.llm.client import untrusted
 from ai_radar.schemas import Beat, ScriptIn, ShortSource
 from ai_radar.shorts.checks import Parser
+from ai_radar.shorts.timing import spoken_chars
 
 SCRIPT_VERSION: Final = "short-v1"
 DISCLOSURE: Final = "이 영상은 AI Radar가 수집·요약한 자료를 바탕으로 사람이 검토해 만들었습니다."
 MAX_HASHTAGS: Final = 8
+MAX_BEATS_CHARS: Final = 200  # 프롬프트 목표 180자 + 여유. 넘으면 한 번 다시 쓰게 한다
 
 
 class DraftBeat(BaseModel):
@@ -49,7 +51,8 @@ SYSTEM: Final = """\
 - hook: 첫 2초에 읽는 한 문장, 25자 이내. 오늘 다룰 내용을 사실대로 예고한다.
 - beats: 항목마다 1~2개 장면, 자료에 나온 순서대로. 장면마다
   무엇인지 → 왜 중요한지 → 근거 문장에 있는 숫자 하나(있을 때만) 순으로 짧게 말한다.
-- 모든 장면의 say 를 합쳐 약 240자(공백 제외)로 맞춘다.
+- 길이: 장면 하나의 say 는 공백·문장부호를 빼고 60자 이내, 모든 장면 합계 180자 이내.
+  (훅·사람 코멘트·마무리까지 합쳐 40~50초가 되는 분량이다. 길면 "왜 중요한지"를 한 구절로 줄인다.)
 - on_screen: 화면에 띄울 핵심 문구, 20자 이내.
 - source_refs: 장면의 근거가 된 문장 id 를 "<item_id>:s<번호>" 형식으로 1개 이상.
   자료에 있는 id 만 쓴다.
@@ -90,8 +93,8 @@ def _hashtags(tags: list[str]) -> list[str]:
 
 
 def compose_description(body: str, sources: list[ShortSource]) -> str:
-    lines = [ln.strip() for ln in body.strip().splitlines() if ln.strip()][:3]
-    lines = [ln for ln in lines if ln != DISCLOSURE and not ln.startswith("http")]
+    lines = [ln.strip() for ln in body.strip().splitlines() if ln.strip()]
+    lines = [ln for ln in lines if ln != DISCLOSURE and not ln.startswith("http")][:3]
     urls = list(dict.fromkeys(s.url for s in sources))
     return "\n".join([*lines, "", *urls, "", DISCLOSURE])
 
@@ -115,8 +118,25 @@ def to_script_in(draft: ScriptDraft, sources: list[ShortSource]) -> ScriptIn:
     )
 
 
+def beats_chars(draft: ScriptDraft) -> int:
+    return sum(spoken_chars(b.say) for b in draft.beats)
+
+
 async def generate_script(llm: Parser, model: str, sources: list[ShortSource]) -> ScriptIn:
+    """대본 생성. 장면 합계가 MAX_BEATS_CHARS 를 넘으면 길이를 알려 주고 한 번만 다시 쓰게 한다."""
+    user = build_user(sources)
     draft = await llm.parse(
-        model=model, system=SYSTEM, user=build_user(sources), schema=ScriptDraft, max_tokens=3000
+        model=model, system=SYSTEM, user=user, schema=ScriptDraft, max_tokens=3000
     )
+    total = beats_chars(draft)
+    if total > MAX_BEATS_CHARS:
+        retry = (
+            f"{user}\n\n이전 초안의 장면 say 합계가 {total}자(공백·문장부호 제외)로 너무 길다."
+            " 같은 항목·근거로 합계 180자 이내가 되게 다시 써라."
+        )
+        second = await llm.parse(
+            model=model, system=SYSTEM, user=retry, schema=ScriptDraft, max_tokens=3000
+        )
+        if beats_chars(second) < total:  # 다시 써도 길면 더 짧은 쪽을 쓴다
+            draft = second
     return to_script_in(draft, sources)

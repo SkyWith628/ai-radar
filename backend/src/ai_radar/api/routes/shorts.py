@@ -8,6 +8,10 @@
   "아직 안 정함"과 "표시 안 함"을 구분할 수 없으므로,
   ready 로 가는 PATCH 에 ai_disclosed(true/false)를 같이 보내거나 이미 true 로 저장돼 있어야 한다.
 - 대본을 다시 만들거나(POST) 고치면(PUT) reviewed 이후 상태는 scripted 로 돌아간다.
+- 불변식: 어떤 변경 뒤에도 현재 상태까지의 모든 단계 조건이 성립해야 한다(_settle).
+  깨지면 조건이 성립하는 마지막 단계로 내린다. 예) published 에서 my_take 를 지우면 scripted.
+- 산출물이 낡으면 버린다: 대본이나 my_take 가 바뀌면 음성·렌더 포인터를, 음성이 바뀌면 렌더
+  포인터를 비운다(파일은 지우지 않는다 — 다음 업로드·렌더가 덮어쓴다).
 """
 
 import asyncio
@@ -43,7 +47,7 @@ from ai_radar.schemas import (
 from ai_radar.shorts import media
 from ai_radar.shorts.candidates import find_candidates
 from ai_radar.shorts.checks import edited_checks, full_checks, has_fail, number_results
-from ai_radar.shorts.script import SCRIPT_VERSION, generate_script
+from ai_radar.shorts.script import SCRIPT_VERSION, compose_description, generate_script
 from ai_radar.shorts.sources import build_source, metrics_of, primary_topic
 from ai_radar.shorts.timing import build_props
 from ai_radar.topics import SourceId
@@ -193,9 +197,33 @@ def blocking(short: Short, script: ShortScript | None) -> list[str]:
 
 
 def _back_to_scripted(short: Short) -> None:
-    """대본이 바뀌면 사람 검토를 다시 받아야 한다."""
+    """대본이 바뀌면 사람 검토를 다시 받아야 하고, 옛 대본으로 녹음·렌더한 결과는 무효다."""
     if short.status == "approved" or STATUSES.index(cast(ShortStatus, short.status)) >= REVIEWED_AT:
         short.status = "scripted"
+    _drop_voice(short)
+
+
+def _drop_voice(short: Short) -> None:
+    short.voice_path, short.voice_duration_s = None, None
+    short.render_path = None
+
+
+def _settle(short: Short, script: ShortScript | None, *, disclosure_ok: bool = True) -> None:
+    """현재 상태까지의 단계 조건을 처음부터 다시 확인해, 깨진 단계 바로 앞으로 내린다."""
+    cur = STATUSES.index(cast(ShortStatus, short.status))
+    for i in range(1, cur + 1):
+        missing = requirements(
+            STATUSES[i],
+            script=script,
+            my_take=short.my_take,
+            voice_path=short.voice_path,
+            render_path=short.render_path,
+            published_url=short.published_url,
+            disclosure_confirmed=disclosure_ok,
+        )
+        if missing:
+            short.status = STATUSES[i - 1]
+            return
 
 
 async def _detail(session: AsyncSession, short: Short) -> ShortDetailOut:
@@ -326,6 +354,8 @@ async def edit_script(short_id: int, body: ScriptIn, session: SessionDep) -> Sho
     sources = await _sources(session, short)
     prev = await _latest(session, short_id)
     prev_beats = [Beat.model_validate(b) for b in prev.beats] if prev else []
+    # 설명란의 원문 링크·제작 고지는 사람이 편집해도 코드가 다시 붙인다
+    body = body.model_copy(update={"description": compose_description(body.description, sources)})
     checks = edited_checks(body, sources, short.item_ids, prev_beats, _checks(prev))
     await _save_script(session, short, body, checks, edited=True, model=None, prompt_version=None)
     return await _detail(session, short)
@@ -343,6 +373,7 @@ async def recheck(
     sources = await _sources(session, short)
     checks = await full_checks(llm, cfg.model_bulk, _script_in(row), sources, short.item_ids)
     row.checks = [c.model_dump() for c in checks]  # 같은 버전의 검사 결과만 갈아 끼운다
+    _settle(short, row)  # 새 fail 이 나오면 reviewed 이후 상태는 scripted 로 내려간다
     await session.commit()
     return await _detail(session, short)
 
@@ -385,9 +416,19 @@ async def patch_short(short_id: int, body: ShortPatchIn, session: SessionDep) ->
                 raise HTTPException(status_code=409, detail=" ".join(missing))
         short.status = target
 
+    take_changed = my_take != short.my_take
+    disclosure_changed = ai_disclosed != short.ai_disclosed
+    entered_ready = target == "ready" and "status" in sent
     short.my_take, short.title = my_take, title
     short.render_path, short.published_url = render_path, published_url
     short.ai_disclosed = ai_disclosed
+    if take_changed and short.voice_path:
+        _drop_voice(short)  # take 장면도 녹음에 들어 있다
+    _settle(
+        short,
+        await _latest(session, short_id),
+        disclosure_ok=entered_ready or not disclosure_changed,
+    )
     await session.commit()
     await session.refresh(short)
     return _short_out(short)
@@ -435,8 +476,10 @@ async def upload_voice(
         media.save_voice, cfg.shorts_media_dir, short.id, file.content_type or "", data
     )
     short.voice_path, short.voice_duration_s = rel, round(duration, 3)
+    short.render_path = None  # 옛 음성으로 만든 렌더는 무효
     if short.status == "reviewed":
         short.status = "voiced"
+    _settle(short, await _latest(session, short_id))
     await session.commit()
     await session.refresh(short)
     return _short_out(short)
@@ -456,11 +499,21 @@ async def get_voice(short_id: int, session: SessionDep, cfg: SettingsDep) -> Fil
 
 
 @router.get("/{short_id}/props", response_model=RenderProps)
-async def props(short_id: int, session: SessionDep) -> RenderProps:
+async def props(
+    short_id: int, session: SessionDep, final: Annotated[bool, Query()] = False
+) -> RenderProps:
+    """렌더 입력. 미리보기는 그대로, final=true(렌더 CLI)는 사람 검토를 통과한 대본만 받는다."""
     short = await _short(session, short_id)
     row = await _latest(session, short_id)
     if row is None:
         raise HTTPException(status_code=409, detail="대본이 없습니다.")
+    if final and (
+        STATUSES.index(cast(ShortStatus, short.status)) < REVIEWED_AT or has_fail(_checks(row))
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="최종 렌더는 검토(reviewed)를 통과하고 fail 검사가 없어야 합니다.",
+        )
     if not (short.my_take or "").strip():
         raise HTTPException(status_code=409, detail="내 판단(my_take)이 없습니다.")
     script = _script_in(row)

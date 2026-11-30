@@ -519,3 +519,88 @@ async def test_props(
     assert p["voice_url"] == f"/api/shorts/{sid}/voice"
     assert p["duration_s"] == pytest.approx(0.8 + 40 + 1.5)
     assert p["beats"][-1]["start_s"] == pytest.approx(40.8)
+
+
+# ---------------------------------------------------------------- 불변식(리뷰 Critical)
+
+
+async def _to_published(client: AsyncClient, sid: int) -> None:
+    await client.post(f"/api/shorts/{sid}/script")
+    assert (await _patch(client, sid, status="reviewed", my_take="써 볼 만하다")).status_code == 200
+    await client.post(
+        f"/api/shorts/{sid}/voice",
+        files={"file": ("v.webm", b"webm", "audio/webm")},
+        data={"duration_s": "30"},
+    )
+    await _patch(client, sid, status="rendered", render_path="out/1.mp4")
+    await _patch(client, sid, status="ready", ai_disclosed=True)
+    r = await _patch(client, sid, status="published", published_url="https://youtu.be/x")
+    assert r.json()["status"] == "published"
+
+
+async def test_patch_cannot_break_earlier_stage(
+    client: AsyncClient, db_session: AsyncSession, llm: FakeLLM, media_dir: Path
+) -> None:
+    await seed(db_session)
+    sid = (await _create(client, [1, 2]))["short"]["id"]
+    await _to_published(client, sid)
+
+    r = (await _patch(client, sid, published_url=None)).json()
+    assert r["status"] == "ready"
+    r = (await _patch(client, sid, ai_disclosed=False)).json()
+    assert r["status"] == "rendered"  # 표시 여부를 바꾸면 다시 확인받는다
+    r = (await _patch(client, sid, render_path=None)).json()
+    assert r["status"] == "voiced"
+    r = (await _patch(client, sid, my_take="")).json()
+    assert r["status"] == "scripted" and r["my_take"] is None and not r["has_voice"]
+
+
+async def test_stale_outputs_are_dropped(
+    client: AsyncClient, db_session: AsyncSession, llm: FakeLLM, media_dir: Path
+) -> None:
+    await seed(db_session)
+    sid = (await _create(client, [1, 2]))["short"]["id"]
+    await _to_published(client, sid)
+
+    # 음성을 다시 올리면 렌더가 무효 → voiced
+    r = await client.post(
+        f"/api/shorts/{sid}/voice",
+        files={"file": ("v.webm", b"webm2", "audio/webm")},
+        data={"duration_s": "31"},
+    )
+    assert r.json()["status"] == "voiced" and r.json()["render_path"] is None
+
+    # my_take 를 바꾸면 음성도 무효 → reviewed
+    r = (await _patch(client, sid, my_take="다른 판단")).json()
+    assert r["status"] == "reviewed" and not r["has_voice"]
+    # 같은 값 재저장은 아무것도 버리지 않는다
+    await client.post(
+        f"/api/shorts/{sid}/voice",
+        files={"file": ("v.webm", b"webm3", "audio/webm")},
+        data={"duration_s": "30"},
+    )
+    r = (await _patch(client, sid, my_take="다른 판단")).json()
+    assert r["status"] == "voiced" and r["has_voice"]
+
+    # 대본을 고치면 음성 무효 + 설명란 링크·고지를 코드가 다시 붙인다
+    d = (await client.get(f"/api/shorts/{sid}")).json()
+    body = {k: d["script"][k] for k in ("hook", "beats", "title", "hashtags")}
+    body["description"] = "사람이 고친 설명"
+    d = (await client.put(f"/api/shorts/{sid}/script", json=body)).json()
+    assert d["short"]["status"] == "scripted" and not d["short"]["has_voice"]
+    desc = d["script"]["description"]
+    assert desc.startswith("사람이 고친 설명") and DISCLOSURE in desc and "https://" in desc
+
+
+async def test_final_props_requires_review_and_url_scheme(
+    client: AsyncClient, db_session: AsyncSession, llm: FakeLLM, media_dir: Path
+) -> None:
+    await seed(db_session)
+    sid = (await _create(client, [1, 2]))["short"]["id"]
+    await client.post(f"/api/shorts/{sid}/script")
+    await _patch(client, sid, my_take="써 볼 만하다")
+    assert (await client.get(f"/api/shorts/{sid}/props")).status_code == 200  # 미리보기
+    assert (await client.get(f"/api/shorts/{sid}/props?final=true")).status_code == 409
+    await _patch(client, sid, status="reviewed")
+    assert (await client.get(f"/api/shorts/{sid}/props?final=true")).status_code == 200
+    assert (await _patch(client, sid, published_url="javascript:alert(1)")).status_code == 422

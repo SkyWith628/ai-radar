@@ -1,4 +1,4 @@
-// 마무리: 뉴스레터 안내 + 워드마크. 신호 줄 7칸이 모두 켜진 상태로 끝난다.
+// 마무리: 다음 회 예고 + 워드마크. (뉴스레터가 생기기 전까지 없는 채널을 안내하지 않는다) 신호 줄 7칸이 모두 켜진 상태로 끝난다.
 import { AbsoluteFill, interpolate, useCurrentFrame } from 'remotion'
 import { C, FONT, STAGES } from '../tokens.ts'
 import { Content, DotGrid, enterStyle, useEnter, Wordmark } from './common.tsx'
@@ -33,9 +33,9 @@ export function Outro() {
             wordBreak: 'keep-all',
           }}
         >
-          주간 정리는
+          내일도
           <br />
-          <span style={{ color: C.accent }}>뉴스레터</span>에서
+          <span style={{ color: C.accent }}>시그널 3</span>로 만나요
         </div>
       </Content>
     </AbsoluteFill>
