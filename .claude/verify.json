@@ -1,0 +1,1 @@
+{ "commands": ["uv --directory backend run ruff check .", "uv --directory backend run mypy", "npm --prefix web run lint", "npm --prefix web run typecheck"], "timeoutSec": 180 }

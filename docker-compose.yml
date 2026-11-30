@@ -1,0 +1,47 @@
+# 데스크탑 상시 구동용. 외부 접속은 Tailscale로 web 포트(5173)에 붙는다.
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:5432:5432" # 로컬 개발용. 외부에는 열지 않는다
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      retries: 5
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    command: ["sh", "-c", "uv run --no-dev alembic upgrade head && uv run --no-dev uvicorn ai_radar.api.main:app --host 0.0.0.0 --port 8000"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    command: ["uv", "run", "--no-dev", "ai-radar-worker"]
+    volumes:
+      - embedcache:/root/.cache # fastembed 모델 캐시
+    depends_on:
+      api: { condition: service_started } # api 가 마이그레이션을 먼저 돌린다
+
+  web:
+    build: ./web
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  embedcache:
