@@ -1,15 +1,24 @@
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 
+from ai_radar.api.routes import ask, events, feedback, items, stats, surges, trends
 from ai_radar.pipeline.stages import STAGES
 
 app = FastAPI(title="AI Radar")
 
+api = APIRouter(prefix="/api")
 
-@app.get("/api/health")
+
+@api.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/api/stages")
+@api.get("/stages")
 async def stages() -> list[str]:
     return [s.value for s in STAGES]
+
+
+for module in (items, surges, trends, stats, feedback, ask, events):
+    api.include_router(module.router)
+
+app.include_router(api)
