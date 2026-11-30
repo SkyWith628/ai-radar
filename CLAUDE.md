@@ -43,5 +43,5 @@ docker compose up -d --build                                           # 상시 
 - 상시 구동: 잠자기 해제, Docker 자동 시작, DB 일일 백업이 필요하다.
 
 ## 현재 단계
-- 지금: 뼈대 완료. 대시보드는 예시 데이터로 동작, API는 health·stages만
-- 다음: ① DB 스키마 + Alembic ② MVP 수집기 4종(GitHub 트렌딩, HN, arXiv, HF Daily Papers) ③ 대시보드를 `/api` 데이터 + SSE로 전환
+- 지금: MVP 전체 구현(수집기 8종·파이프라인·LLM 보강·API·SSE·대시보드 4탭·운영 스크립트), docker compose 상시 구동 중. LLM 키 미설정이라 요약·점수 비어 있음
+- 다음: ① `.env`에 LLM 키·모델 ID 넣고 실제 요약 품질 확인 + eval 라벨 50건 ② 근접 중복 임계값(0.82) 실데이터로 튜닝 ③ Reddit 수집(OAuth 필요 여부) ④ web 포트 LAN 노출 → `tailscale serve` 전환 검토
