@@ -1,14 +1,166 @@
-"""ENTITIES·CLASSIFY·SCORE 단계: LLM 으로 요약·분류·엔티티·점수를 매긴다. (LLM 담당)"""
+"""ENTITIES·CLASSIFY·SCORE 단계: LLM 으로 요약·분류·엔티티·점수를 매긴다. (LLM 담당)
 
+재처리 판단: enrichments 에 body_hash 컬럼이 없어서, 저장하는 prompt_version 에 입력 지문을 붙인다.
+  prompt_version = "enrich-v1@<지문 16자>"   (지문 = item.body_hash 앞 16자, 본문이 없으면
+                                              제목·raw_summary 의 sha256 앞 16자)
+같은 문자열이면 같은 프롬프트·같은 본문으로 이미 보강한 것이라 LLM 을 다시 부르지 않는다.
+프롬프트 버전만 보려면 base_prompt_version() 을 쓴다.
+"""
+
+import hashlib
+import logging
+from datetime import UTC, datetime, timedelta
+from typing import Final
+
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai_radar.db.models import Enrichment, Item
+from ai_radar.config import settings
+from ai_radar.db.models import Enrichment, Feedback, Item
 from ai_radar.llm.client import LLMClient
+from ai_radar.llm.prompts.enrich_v1 import PROMPT_VERSION, SYSTEM, EnrichOutput, build_user
+from ai_radar.pipeline.score import (
+    blend_relevance,
+    clamp01,
+    feedback_adjust,
+    overall,
+    topic_feedback_bias,
+)
+from ai_radar.topics import TOPICS
+
+log = logging.getLogger(__name__)
+
+MAX_SUMMARY_SENTENCES: Final = 4
+MAX_SENTENCE_CHARS: Final = 300
+MAX_LABELS: Final = 3
+MAX_ENTITIES: Final = 8
+MAX_ENTITY_CHARS: Final = 120
+FEEDBACK_WINDOW: Final = timedelta(days=30)
+FEEDBACK_LIMIT: Final = 500
+ERROR_CHARS: Final = 300
+
+
+class EnrichmentRejected(ValueError):
+    """모델 출력이 스키마는 통과했지만 쓸 수 없는 경우(빈 요약, 유효 라벨 없음)."""
+
+
+def input_fingerprint(item: Item) -> str:
+    if item.body_hash:
+        return item.body_hash[:16]
+    basis = f"{item.title}\n{item.raw_summary or ''}"
+    return hashlib.sha256(basis.encode()).hexdigest()[:16]
+
+
+def stored_prompt_version(item: Item) -> str:
+    return f"{PROMPT_VERSION}@{input_fingerprint(item)}"
+
+
+def base_prompt_version(stored: str) -> str:
+    return stored.split("@", 1)[0]
+
+
+def clean_output(out: EnrichOutput) -> EnrichOutput:
+    """라벨 필터·숫자 클램프·엔티티 중복 제거. 쓸 수 없으면 EnrichmentRejected."""
+    summary = [s.strip()[:MAX_SENTENCE_CHARS] for s in out.summary_ko if s and s.strip()]
+    summary = summary[:MAX_SUMMARY_SENTENCES]
+    if not summary:
+        raise EnrichmentRejected("empty summary_ko")
+
+    labels: list[str] = []
+    for raw in out.labels:
+        label = raw.strip().upper()
+        if label in TOPICS and label not in labels:
+            labels.append(label)
+    labels = labels[:MAX_LABELS]
+    if not labels:
+        raise EnrichmentRejected(f"no valid labels in {out.labels[:5]!r}")
+
+    entities: list[str] = []
+    seen: set[str] = set()
+    for raw in out.entities:
+        name = " ".join(raw.split())[:MAX_ENTITY_CHARS]
+        key = name.casefold()
+        if name and key not in seen:
+            seen.add(key)
+            entities.append(name)
+    entities = entities[:MAX_ENTITIES]
+
+    return EnrichOutput(
+        summary_ko=summary,
+        labels=labels,
+        entities=entities,
+        novelty=clamp01(out.novelty),
+        substance=clamp01(out.substance),
+        relevance=clamp01(out.relevance),
+    )
+
+
+async def load_feedback_bias(session: AsyncSession) -> dict[str, float]:
+    """최근 피드백(up/down/bookmark)과 그 항목의 labels 로 주제별 편향을 구한다."""
+    since = datetime.now(UTC) - FEEDBACK_WINDOW
+    rows = await session.execute(
+        select(Feedback.kind, Enrichment.labels)
+        .join(Enrichment, Enrichment.item_id == Feedback.item_id)
+        .where(Feedback.created_at >= since, Feedback.kind.in_(("up", "down", "bookmark")))
+        .order_by(Feedback.created_at.desc())
+        .limit(FEEDBACK_LIMIT)
+    )
+    return topic_feedback_bias((kind, labels or []) for kind, labels in rows)
+
+
+def _fail(item: Item, reason: str) -> None:
+    item.status = "failed"
+    item.error = f"enrich: {reason}"[:ERROR_CHARS]
 
 
 async def enrich_item(session: AsyncSession, item: Item, llm: LLMClient) -> Enrichment | None:
     """item 에 Enrichment 를 만들어 session 에 add 하고 돌려준다(커밋은 호출자).
 
     같은 body_hash·prompt_version 으로 이미 보강된 항목이면 None.
+    LLM·검증 실패면 item.status="failed", item.error 를 남기고 None (예외를 올리지 않는다).
     """
-    raise NotImplementedError
+    if item.id is None:
+        await session.flush()
+    version = stored_prompt_version(item)
+    existing = await session.get(Enrichment, item.id)
+    if existing is not None and existing.prompt_version == version:
+        return None
+
+    user = build_user(
+        kind=item.kind,
+        source=item.source,
+        title=item.title,
+        metrics=item.metrics or {},
+        raw_summary=item.raw_summary,
+        body=item.body,
+    )
+    try:
+        raw = await llm.parse(
+            model=settings.model_bulk, system=SYSTEM, user=user, schema=EnrichOutput
+        )
+        out = clean_output(raw)
+    except Exception as e:  # 항목 단위 실패는 호출자에게 올리지 않는다
+        log.warning("enrich failed item=%s: %s", item.id, e)
+        _fail(item, f"{type(e).__name__}: {e}")
+        return None
+
+    relevance = blend_relevance(out.relevance, out.labels)
+    # DB 오류는 항목 단위 실패가 아니라서(트랜잭션도 깨진다) 잡지 않고 호출자에게 올린다.
+    bias = await load_feedback_bias(session)
+    score = feedback_adjust(overall(out.novelty, out.substance, relevance), out.labels, bias)
+
+    enrichment = existing or Enrichment(item_id=item.id)
+    enrichment.summary_ko = out.summary_ko
+    enrichment.labels = out.labels
+    enrichment.entities = out.entities
+    enrichment.novelty = out.novelty
+    enrichment.substance = out.substance
+    enrichment.relevance = relevance
+    enrichment.score = score
+    enrichment.model = settings.model_bulk
+    enrichment.prompt_version = version
+    if existing is None:
+        session.add(enrichment)
+    item.status = "enriched"
+    item.error = None
+    return enrichment
