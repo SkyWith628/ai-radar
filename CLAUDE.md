@@ -45,5 +45,5 @@ npm --prefix studio run render -- --short <id> --api http://localhost:5173  # �
 - web 은 쇼츠 미리보기로 `studio/src` 를 import 한다: 로컬 typecheck·build 전에 `npm --prefix studio ci`, Docker 웹 빌드는 레포 루트 컨텍스트.
 
 ## 현재 단계
-- 지금: MVP·지식그래프 1단계·분류 v2·대시보드 D·쇼츠 0단계 완료. 임시로 MacBook에서 docker compose 상시 구동 중(Windows 데스크탑으로 이전 예정)
+- 지금: MVP·지식그래프 1단계·분류 v2·대시보드 D·쇼츠 0단계 완료. 쇼츠 형식 `signal1`(한 건 + 실물 화면) 추가(`feat/shorts-signal1`, 실데이터 미확인). 임시로 MacBook에서 docker compose 상시 구동 중(Windows 데스크탑으로 이전 예정)
 - 다음: ⓪ 쇼츠 #1 완성(진짜 my_take·녹음·최종 렌더) ① Windows 데스크탑 이전(docs/deploy-windows.md, 사용자가 직접 진행) 뒤 Mac 스택 내리기 ② eval 라벨 50건으로 점수·분류 검증 ③ 근접 중복 임계값(0.82) 실데이터 튜닝 ④ Reddit 수집(OAuth 필요 여부) ⑤ 지식그래프 2단계(관계 종류)
