@@ -36,6 +36,7 @@ export interface ItemOut {
   cluster_id: number | null
   links: LinkOut[] // 같은 클러스터의 다른 항목
   status: string
+  off_topic: boolean // AI·ML 기술과 무관(API 가 기본으로 목록에서 뺀다)
 }
 
 export interface ItemPage {
@@ -72,7 +73,12 @@ export interface StatsOut {
   failed: number
   notable_24h: number // overall >= notable_threshold
   notable_threshold: number // 최근 7일 점수 상위 15% 경계(표본이 적으면 0.7)
+  off_topic: number // 주제 밖으로 판단된 항목 수(목록·그래프에서 제외)
   llm_enabled: boolean
+  // 상태 바용 런타임 정보
+  collect_interval_min: number
+  model_bulk: string // LLM 꺼짐이면 ""
+  prompt_version: string
 }
 
 export type FeedbackKind = 'up' | 'down' | 'bookmark' | 'read'
@@ -188,3 +194,11 @@ export interface Source {
 export type Tab = 'radar' | 'trends' | 'graph' | 'ask' | 'sources'
 
 export type DataMode = 'loading' | 'real' | 'mock'
+
+/** 항목 목록 기간 (since_hours) */
+export type RangeId = '24h' | '7d' | '30d'
+
+/** 항목 목록 탭: 주목(점수 ≥ notable_threshold) · 전체 · 주제 밖 */
+export type ListTab = 'notable' | 'all' | 'off'
+
+export type Density = 'comfortable' | 'compact'

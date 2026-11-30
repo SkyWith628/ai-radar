@@ -24,11 +24,12 @@ interface EdgeAttrs {
 
 type G = Graph<NodeAttrs, EdgeAttrs>
 
-const FG = '#d6dcd4'
-const HL = '#9fdc5a'
-const PANEL = '#101311'
-const DIMMED_NODE = '#262c27'
-const DIMMED_EDGE = 'rgba(80, 90, 82, 0.08)'
+// 레이더 시안 팔레트(index.css 의 --text / --accent / --panel / --line 과 같은 값)
+const FG = '#E6F0F2'
+const HL = '#4FD1E0'
+const PANEL = '#0A1114'
+const DIMMED_NODE = '#16232A'
+const DIMMED_EDGE = 'rgba(70, 100, 108, 0.08)'
 
 const SYNC_ITERATIONS = 300 // prefers-reduced-motion: 한 번에 계산
 const SETTLE_CHECK_MS = 400
@@ -37,7 +38,7 @@ const MAX_RUN_MS = 8000
 const SETTLE_RATIO = 0.004 // 한 번 확인하는 동안 평균 이동이 그래프 폭의 0.4% 아래면 멈춘다
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v))
-const edgeColor = (w: number): string => `rgba(150, 162, 150, ${(0.14 + 0.56 * clamp01(w)).toFixed(3)})`
+const edgeColor = (w: number): string => `rgba(140, 176, 184, ${(0.14 + 0.56 * clamp01(w)).toFixed(3)})`
 const edgeSize = (w: number): number => 0.4 + 3.2 * clamp01(w)
 
 /** id 로 정해지는 초기 위치(같은 데이터면 같은 그림에서 출발) */

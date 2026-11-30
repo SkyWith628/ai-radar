@@ -144,6 +144,7 @@ export const MOCK_ITEMS: ItemOut[] = RAW.map((r, k) => {
     cluster_id: id,
     links,
     status: 'indexed',
+    off_topic: false,
   }
 })
 
@@ -197,7 +198,11 @@ export const MOCK_STATS: StatsOut = {
   failed: 6,
   notable_24h: MOCK_ITEMS.filter((i) => (i.score?.overall ?? 0) >= 0.7).length,
   notable_threshold: 0.7,
+  off_topic: 0,
   llm_enabled: false,
+  collect_interval_min: 15,
+  model_bulk: '',
+  prompt_version: '—',
 }
 
 // ── 지식그래프 예시: 이름·관계·수치는 모두 지어낸 것이다. id 는 실데이터와 겹치지 않게 9001부터. ──

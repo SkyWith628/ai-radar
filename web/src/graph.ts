@@ -7,7 +7,7 @@ import type { EntityKind, GraphNode, GraphOut, TopicId } from './types'
 export const KIND_NAME: Record<EntityKind, string> = { repo: '레포', model: '모델', paper: '논문', unknown: '기타' }
 export const KIND_CODE: Record<EntityKind, string> = { repo: 'REPO', model: 'MODEL', paper: 'PAPER', unknown: '—' }
 
-export const NO_TOPIC_COLOR = '#79827a'
+export const NO_TOPIC_COLOR = '#7A8E94'
 
 /** 언급이 가장 많은 주제. 동률이면 TOPICS 순서가 앞선 것. */
 export function dominantTopic(n: GraphNode): TopicId | null {

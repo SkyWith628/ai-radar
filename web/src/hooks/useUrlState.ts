@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isTopicId } from '../topics'
-import type { EntityKind, Tab, TopicId } from '../types'
+import type { EntityKind, ListTab, RangeId, Tab, TopicId } from '../types'
 
 const TABS: Tab[] = ['radar', 'trends', 'graph', 'ask', 'sources']
+const RANGE_IDS: RangeId[] = ['24h', '7d', '30d']
+const LIST_TABS: ListTab[] = ['notable', 'all', 'off']
 export const ENTITY_KINDS: EntityKind[] = ['repo', 'model', 'paper', 'unknown']
 
 export const GRAPH_DAYS = [7, 30] as const
@@ -15,6 +17,10 @@ export interface UrlState {
   tab: Tab
   topic: TopicId | null
   q: string
+  /** RADAR 항목 목록 기간 → since_hours */
+  range: RangeId
+  /** RADAR 항목 목록 탭 */
+  list: ListTab
   // GRAPH 탭 전용 (그 탭일 때만 주소에 쓴다)
   days: number
   kind: EntityKind | null
@@ -36,10 +42,14 @@ function read(): UrlState {
   const npmi = Number.parseFloat(p.get('min_npmi') ?? '')
   const center = Number.parseInt(p.get('center') ?? '', 10)
   const minCount = Number(p.get('min_count'))
+  const range = p.get('range')
+  const list = p.get('list')
   return {
     tab: TABS.includes(tab as Tab) ? (tab as Tab) : 'radar',
     topic: isTopicId(topic) ? topic : null,
     q: p.get('q') ?? '',
+    range: RANGE_IDS.includes(range as RangeId) ? (range as RangeId) : '24h',
+    list: LIST_TABS.includes(list as ListTab) ? (list as ListTab) : 'notable',
     days: (GRAPH_DAYS as readonly number[]).includes(days) ? days : 7,
     kind: isKind(kind) ? kind : null,
     minNpmi: Number.isFinite(npmi) ? Math.min(1, Math.max(-1, npmi)) : DEFAULT_MIN_NPMI,
@@ -54,6 +64,8 @@ function write(s: UrlState, push: boolean): void {
   if (s.tab !== 'radar') p.set('tab', s.tab)
   if (s.topic) p.set('topic', s.topic)
   if (s.q) p.set('q', s.q)
+  if (s.range !== '24h') p.set('range', s.range)
+  if (s.tab === 'radar' && s.list !== 'notable') p.set('list', s.list)
   if (s.tab === 'graph') {
     if (s.days !== 7) p.set('days', String(s.days))
     if (s.kind) p.set('kind', s.kind)
@@ -69,7 +81,7 @@ function write(s: UrlState, push: boolean): void {
 }
 
 /**
- * ?tab=&topic=&q= (+ GRAPH: days, kind, min_npmi, center, find) 와 화면 상태를 맞춘다.
+ * ?tab=&topic=&q=&range= (+ RADAR: list, GRAPH: days, kind, min_npmi, center, find) 와 화면 상태를 맞춘다.
  * 탭 이동은 기록에 남기고(뒤로 가기), 필터 변경은 덮어쓴다. push 를 주면 필터 변경도 기록에 남긴다.
  */
 export function useUrlState() {

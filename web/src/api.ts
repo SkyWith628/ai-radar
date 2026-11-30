@@ -14,6 +14,7 @@ import type {
   SourceId,
   SplitAliasIn,
   SourceStat,
+  StageEventOut,
   StatsOut,
   SurgeOut,
   TopicId,
@@ -34,12 +35,12 @@ export class ApiError extends Error {
   }
 }
 
-type Query = Record<string, string | number | undefined | null>
+type Query = Record<string, string | number | boolean | undefined | null>
 
 function qs(q: Query): string {
   const p = new URLSearchParams()
   for (const [k, v] of Object.entries(q)) {
-    if (v === undefined || v === null || v === '') continue
+    if (v === undefined || v === null || v === '' || v === false) continue
     p.set(k, String(v))
   }
   const s = p.toString()
@@ -88,6 +89,8 @@ export interface ItemQuery {
   limit?: number
   offset?: number
   since_hours?: number | null
+  include_off_topic?: boolean
+  only_off_topic?: boolean
 }
 
 export interface GraphQuery {
@@ -110,6 +113,8 @@ export const api = {
   trends: (days = 14, signal?: AbortSignal) => request<TrendOut>(`/trends${qs({ days })}`, { signal }),
   sources: (signal?: AbortSignal) => request<SourceStat[]>('/sources', { signal }),
   stats: (signal?: AbortSignal) => request<StatsOut>('/stats', { signal }),
+  /** 최근 이벤트(오래된 순). 첫 화면에서 신호 줄을 채우는 데 쓴다. */
+  recentEvents: (limit = 50, signal?: AbortSignal) => request<StageEventOut[]>(`/events/recent${qs({ limit })}`, { signal }),
   feedback: (body: FeedbackIn) => request<void>('/feedback', { method: 'POST', body: JSON.stringify(body) }),
   ask: (body: AskIn, signal?: AbortSignal) =>
     request<AskOut>('/ask', { method: 'POST', body: JSON.stringify(body), signal }),

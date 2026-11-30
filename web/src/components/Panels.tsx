@@ -1,106 +1,102 @@
-import type { ReadRow, Votes } from '../hooks/useReader'
-import { KIND_LABEL, TOPICS, metricUnit, srcName, topicOf } from '../topics'
-import { shortAgo } from '../time'
-import type { ItemOut, LinkOut, SurgeOut, TopicId } from '../types'
+import type { ReactNode } from 'react'
+import { SOURCES, TOPICS, metricUnit, srcName } from '../topics'
+import type { SourceStat, SurgeOut, TopicId, TrendOut } from '../types'
 
-const SCORE_KEYS = [
-  ['novelty', '새로움'],
-  ['substance', '실질성'],
-  ['relevance', '관심도'],
-  ['overall', '종합'],
-] as const
+const compact = (n: number): string =>
+  n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(Math.round(n))
 
-function LinkRow({ l, mock }: { l: LinkOut; mock: boolean }) {
+/** 오른쪽 열 패널 머리: 제목 + 오른쪽 메타 */
+function Box({ title, meta, children, label }: { title: string; meta: ReactNode; children: ReactNode; label: string }) {
   return (
-    <li>
-      <span className="chip">{srcName(l.source)}</span>{' '}
-      {mock ? <span>{l.title}</span> : <a href={l.url} target="_blank" rel="noopener noreferrer">{l.title}</a>}
-    </li>
-  )
-}
-
-/** 요약 · 점수 · 같은 사건 링크 */
-export function ScorePanel({ cur, docVotes, mock }: { cur: ItemOut | undefined; docVotes: Votes; mock: boolean }) {
-  const docTot = Object.values(docVotes).reduce((a, b) => a + (b ?? 0), 0) || 1
-  return (
-    <section className="panel sum">
-      <h2>요약 · 점수 {cur?.labels.length ? <span>{cur.labels.join(' · ')}</span> : null}</h2>
-      {cur ? (
-        <>
-          <h3>{cur.title}</h3>
-          {cur.score ? (
-            SCORE_KEYS.map(([k, name]) => {
-              const v = cur.score?.[k] ?? 0
-              return (
-                <div key={k} className={`score ${k === 'overall' ? 'ov' : ''}`}>
-                  <div className="lbl">{name}<span className="num">{v.toFixed(2)}</span></div>
-                  <div className="sbar"><i style={{ width: `${v * 100}%` }} /></div>
-                </div>
-              )
-            })
-          ) : (
-            <div className="empty"><span className="chip wait">요약 대기</span> 점수는 LLM 보강 뒤에 매겨진다</div>
-          )}
-          <div className="mix">
-            {TOPICS.filter((t) => docVotes[t.id]).map((t) => <i key={t.id} style={{ width: `${((docVotes[t.id] ?? 0) / docTot) * 100}%`, background: t.color }} />)}
-          </div>
-          <h2 style={{ marginTop: 12 }}>같은 사건 <span>{cur.links.length + 1}곳</span></h2>
-          <ul className="links">
-            <LinkRow l={{ item_id: cur.id, source: cur.source, title: '이 항목 원문', url: cur.url }} mock={mock} />
-            {cur.links.map((l) => <LinkRow key={`${l.item_id}-${l.url}`} l={l} mock={mock} />)}
-          </ul>
-        </>
-      ) : <div className="empty">읽는 항목 없음</div>}
-    </section>
-  )
-}
-
-/** 리더가 읽고 지나간 항목 기록 */
-export function ReadLog({ rows, focus, now, onPick, notable }: { rows: ReadRow[]; focus: TopicId | null; now: number; onPick: (id: number) => void; notable: number }) {
-  const shown = rows.filter((r) => !focus || r.topic === focus)
-  return (
-    <section className="panel">
-      <h2>처리 기록 <span>{focus ? `${focus}만` : `${rows.length} rows`}</span></h2>
-      <div className="tablewrap">
-        <table className="log">
-          <thead><tr><th>AGO</th><th>TOPIC</th><th>SCORE</th><th>TITLE</th></tr></thead>
-          <tbody>
-            {shown.map((r) => (
-              <tr key={r.key} className="new pick" onClick={() => onPick(r.itemId)}>
-                <td>{shortAgo(r.at, now)}</td>
-                <td style={{ color: r.topic ? topicOf(r.topic).color : undefined }}>{r.topic ?? '—'}</td>
-                <td className={r.score !== null && r.score >= notable ? 'p' : 'z'}>{r.score === null ? '—' : r.score.toFixed(2)}</td>
-                <td className="ttl">{r.title}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!shown.length && <div className="empty">아직 읽은 항목이 없다</div>}
+    <section className="panel side-box" aria-label={label}>
+      <div className="ph-row">
+        <h2 className="ph">{title}</h2>
+        <span className="ph-meta">{meta}</span>
       </div>
+      {children}
     </section>
   )
 }
 
-/** 급상승 · 24시간 티커 */
-export function SurgeStrip({ surges, cur, onPick }: { surges: SurgeOut[]; cur: ItemOut | undefined; onPick: (id: number) => void }) {
-  if (!surges.length) return <div className="empty">급상승 데이터가 아직 없다</div>
+/** SURGE · 급상승 (24시간 증가량) */
+export function SurgePanel({ surges, onPick, limit = 8 }: { surges: SurgeOut[]; onPick: (id: number) => void; limit?: number }) {
+  const shown = surges.slice(0, limit)
+  const max = Math.max(1, ...shown.map((s) => s.delta))
   return (
-    <div className="tickers">
-      {surges.map((s) => {
-        const on = cur ? s.item_id === cur.id || cur.entities.includes(s.name) : false
-        const body = (
-          <>
-            <div className="r"><b>{s.name}</b><span className="up">+{s.delta.toLocaleString()}{metricUnit(s.metric)}</span></div>
-            <div className="r sub"><span>{KIND_LABEL[s.kind]}</span><span>{s.total.toLocaleString()}</span></div>
-            <div className="sbar"><i style={{ width: `${s.total > 0 ? Math.min(100, (s.delta / s.total) * 100) : 0}%` }} /></div>
-          </>
-        )
-        return s.item_id !== null ? (
-          <button type="button" key={s.entity_key} className={`tkc ${on ? 'cur' : ''}`} onClick={() => s.item_id !== null && onPick(s.item_id)}>{body}</button>
-        ) : (
-          <div key={s.entity_key} className={`tkc ${on ? 'cur' : ''}`}>{body}</div>
-        )
-      })}
-    </div>
+    <Box title="SURGE · 급상승" meta="★ 24H" label="급상승">
+      {shown.length === 0 ? (
+        <div className="empty pad">급상승 데이터가 아직 없다</div>
+      ) : (
+        <ol className="surge">
+          {shown.map((s, k) => (
+            <li key={s.entity_key}>
+              <span className="rk">{String(k + 1).padStart(2, '0')}</span>
+              {s.item_id !== null ? (
+                <button type="button" className="nm" title={`${s.name} · 분류 근거 패널에서 읽기`} onClick={() => s.item_id !== null && onPick(s.item_id)}>{s.name}</button>
+              ) : (
+                <span className="nm" title={s.name}>{s.name}</span>
+              )}
+              <span className="d">+{compact(s.delta)}{metricUnit(s.metric).trim() === '★' ? '' : metricUnit(s.metric)}</span>
+              <span />
+              <span className="bar"><span style={{ width: `${Math.round((s.delta / max) * 100)}%` }} /></span>
+              <span className="t">{compact(s.total)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Box>
+  )
+}
+
+/** TOPIC MIX · 주 주제 (기간 안 /trends 합) */
+export function TopicMixPanel({ trend, days, focus, onFocus }: { trend: TrendOut; days: number; focus: TopicId | null; onFocus: (t: TopicId | null) => void }) {
+  const rows = TOPICS.map((t) => ({ ...t, count: (trend.series[t.id] ?? []).slice(-days).reduce((a, b) => a + b, 0) }))
+  const total = rows.reduce((a, r) => a + r.count, 0)
+  return (
+    <Box title="TOPIC MIX · 주 주제" meta={`N=${total.toLocaleString()}`} label="주제 분포">
+      <div className="mixp">
+        <div className="mixstack" aria-hidden="true">
+          {rows.filter((r) => r.count > 0).map((r) => (
+            <span key={r.id} style={{ width: `${((r.count / Math.max(1, total)) * 100).toFixed(1)}%`, background: r.color }} />
+          ))}
+        </div>
+        <div className="mixlist">
+          {rows.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              aria-pressed={focus === r.id}
+              className={`mixrow ${focus && focus !== r.id ? 'dimmed' : ''}`}
+              onClick={() => onFocus(focus === r.id ? null : r.id)}
+              title={`${r.name}만 보기`}
+            >
+              <span className="id" style={{ color: r.color }}>{r.id}</span>
+              <span className="nm">{r.name}</span>
+              <span className="n">{r.count.toLocaleString()}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </Box>
+  )
+}
+
+/** SOURCES · 출처 (24시간 수집) */
+export function SourcesPanel({ sources }: { sources: SourceStat[] }) {
+  const byId = new Map(sources.map((s) => [s.id, s.items_24h]))
+  const rows = SOURCES.map((s) => ({ id: s.id, n: byId.get(s.id) ?? 0 })).sort((a, b) => b.n - a.n)
+  const max = Math.max(1, ...rows.map((r) => r.n))
+  return (
+    <Box title="SOURCES · 출처" meta={`24H · ${rows.reduce((a, r) => a + r.n, 0).toLocaleString()}`} label="출처">
+      <ul className="srcbars">
+        {rows.map((r) => (
+          <li key={r.id}>
+            <span className="nm">{srcName(r.id)}</span>
+            <span className="bar"><span style={{ width: `${Math.round((r.n / max) * 100)}%` }} /></span>
+            <span className="n">{r.n}</span>
+          </li>
+        ))}
+      </ul>
+    </Box>
   )
 }
