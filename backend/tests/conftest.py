@@ -61,3 +61,17 @@ async def db_session() -> AsyncIterator[AsyncSession]:
     async with maker() as session:
         yield session
     await eng.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _allow_fake_hosts(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """테스트의 가짜 도메인(respx)은 DNS 로 풀리지 않으므로 SSRF 검사를 끈다.
+    SSRF 검사 자체를 테스트할 때는 @pytest.mark.ssrf 를 붙인다."""
+    if request.node.get_closest_marker("ssrf"):
+        return
+    from ai_radar.pipeline import extract
+
+    async def _ok(url: str) -> None:
+        return None
+
+    monkeypatch.setattr(extract, "ensure_public_url", _ok)

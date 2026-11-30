@@ -24,7 +24,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ai_radar.config import settings
-from ai_radar.db.models import Enrichment, Item, PipelineEvent
+from ai_radar.db.models import Enrichment, Item, MetricSnapshot, PipelineEvent
 from ai_radar.llm.client import LLMClient
 from ai_radar.pipeline import collectors as collectors_mod
 from ai_radar.pipeline import enrich, ingest
@@ -55,6 +55,7 @@ BACKLOG_WINDOW = timedelta(hours=72)  # 지난 사이클에서 못 끝낸 항목
 BACKLOG_LIMIT = 300
 ENRICH_LIMIT = 150  # 사이클당 LLM 호출 상한(비용 상한)
 EVENT_RETENTION = timedelta(days=3)
+SNAPSHOT_RETENTION = timedelta(days=14)  # 급상승은 48시간만 보지만 추이 확인용으로 조금 더 둔다
 LLM_STAGES = (Stage.ENTITIES, Stage.CLASSIFY, Stage.SCORE)
 
 
@@ -196,6 +197,15 @@ async def _work_set(work: AsyncSession, new_ids: Sequence[int], now: datetime) -
         .limit(BACKLOG_LIMIT + len(new_ids))
     )
     return sorted((await work.scalars(stmt)).all(), key=lambda i: i.id)
+
+
+async def _load(work: AsyncSession, ids: Sequence[int]) -> list[Item]:
+    """id 로 다시 읽는다. 앞 단계가 rollback 하면 세션의 객체가 모두 만료되므로
+    단계 사이에는 ORM 객체 대신 id 를 넘기고 여기서 새로 조회한다."""
+    if not ids:
+        return []
+    rows = await work.scalars(select(Item).where(Item.id.in_(list(ids))))
+    return sorted(rows.all(), key=lambda i: i.id)
 
 
 # ---------------------------------------------------------------- DEDUPE
@@ -347,6 +357,7 @@ async def _enrich(
                     if item is None:
                         return
                     enr = await asyncio.wait_for(enrich.enrich_item(s, item, llm), ENRICH_TIMEOUT_S)
+                    failed_now = enr is None and (item.error or "").startswith("enrich")
                     if enr is not None:
                         item.status = "enriched"
                         if item.error and item.error.startswith("enrich:"):
@@ -357,7 +368,7 @@ async def _enrich(
                 counter["failed"] += 1
                 rep.errors.append(f"ENRICH item {item_id}: {_err(exc)}")
                 log.warning("enrich %s failed: %s", item_id, _err(exc))
-                await _record_item_error(factory, item_id, f"enrich: {_err(exc)}")
+                await _record_item_error(factory, item_id, _err(exc))
                 await ev(
                     Stage.ENTITIES,
                     "error",
@@ -368,7 +379,8 @@ async def _enrich(
                 return
             counter["done"] += 1
             if enr is None:
-                counter["skipped"] += 1
+                # enrich_item 은 LLM 실패도 None 으로 돌려준다(item.error 에 enrich 사유)
+                counter["failed" if failed_now else "skipped"] += 1
                 return
             enriched.append(item_id)
             prog = {"done": counter["done"], "total": len(ids)}
@@ -384,11 +396,12 @@ async def _enrich(
 
 
 async def _record_item_error(factory: SessionFactory, item_id: int, msg: str) -> None:
+    """보강 밖에서 난 실패(시간 초과·DB 오류). 일시 오류로 세어 재시도 상한을 적용한다."""
     try:
         async with factory() as s:
             item = await s.get(Item, item_id)
             if item is not None:
-                item.error = msg[:500]
+                enrich.record_transient_failure(item, msg)
                 await s.commit()
     except Exception:
         log.exception("could not record error for item %s", item_id)
@@ -429,8 +442,13 @@ async def _index(ev: Emitter, work: AsyncSession, ids: list[int], rep: CycleRepo
 
 
 async def cleanup_events(session: AsyncSession, now: datetime | None = None) -> int:
-    cutoff = (now or datetime.now(UTC)) - EVENT_RETENTION
-    result = await session.execute(delete(PipelineEvent).where(PipelineEvent.created_at < cutoff))
+    at = now or datetime.now(UTC)
+    result = await session.execute(
+        delete(PipelineEvent).where(PipelineEvent.created_at < at - EVENT_RETENTION)
+    )
+    await session.execute(
+        delete(MetricSnapshot).where(MetricSnapshot.captured_at < at - SNAPSHOT_RETENTION)
+    )
     await session.commit()
     return int(getattr(result, "rowcount", 0) or 0)
 
@@ -462,17 +480,17 @@ async def run_cycle(
         async with factory() as ev_session, factory() as work:
             ev = Emitter(ev_session, run_id)
             new_ids = await _ingest(ev, work, cols, rep)
-            items = await _work_set(work, new_ids, now)
-            await _dedupe(ev, work, items, rep)
-            await _extract(ev, work, items, client, rep)
-            touched = {i.id for i in items}
+            work_ids = [i.id for i in await _work_set(work, new_ids, now)]
+            await _dedupe(ev, work, await _load(work, work_ids), rep)
+            await _extract(ev, work, await _load(work, work_ids), client, rep)
+            touched = set(work_ids)
             if use_llm:
                 ids = await _enrich_candidates(work, now)
                 await _enrich(ev, factory, ids, llm or LLMClient(), rep)
                 touched.update(ids)
                 work.expire_all()  # 보강은 다른 세션에서 했다
             else:
-                await _llm_off(ev, len(items))
+                await _llm_off(ev, len(work_ids))
             await _index(ev, work, sorted(touched), rep)
             try:
                 removed = await cleanup_events(work)

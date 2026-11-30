@@ -9,8 +9,11 @@
 """
 
 import asyncio
+import ipaddress
 import re
+import socket
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 import httpx
 import trafilatura
@@ -23,6 +26,9 @@ FETCH_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
 MAX_DOWNLOAD_BYTES = 2_000_000  # 이보다 큰 페이지는 앞부분만 읽는다
 MAX_BODY_CHARS = 40_000  # LLM 입력(untrusted 12k)보다 넉넉하게, DB 는 과하게 안 채운다
 MAX_README_CHARS = 20_000
+FETCH_DEADLINE_S = (
+    30.0  # 항목 하나의 전체 시간 상한(읽기 타임아웃은 조각마다라 느린 서버를 못 막는다)
+)
 _HTML_TYPES = ("text/html", "application/xhtml+xml")
 _GITHUB_REPO = re.compile(r"github\.com/([\w.-]+)/([\w.-]+)")
 _REPO_ID = re.compile(r"^[\w.-]+/[\w.-]+$")
@@ -56,11 +62,41 @@ class ExtractError(Exception):
     pass
 
 
+def _is_public_ip(addr: str) -> bool:
+    ip = ipaddress.ip_address(addr)
+    return ip.is_global and not ip.is_multicast
+
+
+async def ensure_public_url(url: str) -> None:
+    """SSRF 방지: http(s)만, 호스트가 사설·루프백·링크로컬 주소로 풀리면 거부한다."""
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise ExtractError(f"허용하지 않는 URL ({parts.scheme or 'no scheme'})")
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(
+            parts.hostname,
+            parts.port or (443 if parts.scheme == "https" else 80),
+            type=socket.SOCK_STREAM,
+        )
+    except OSError as exc:
+        raise ExtractError(f"DNS 실패: {parts.hostname}") from exc
+    addrs = {str(info[4][0]) for info in infos}
+    if not addrs or not all(_is_public_ip(a) for a in addrs):
+        raise ExtractError(f"내부 주소로 가는 URL 차단: {parts.hostname}")
+
+
+async def _guard_request(request: httpx.Request) -> None:
+    # 리다이렉트마다 다시 불린다(httpx request 이벤트 훅)
+    await ensure_public_url(str(request.url))
+
+
 def make_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(
         timeout=FETCH_TIMEOUT,
         follow_redirects=True,
+        max_redirects=5,
         headers={"User-Agent": settings.http_user_agent},
+        event_hooks={"request": [_guard_request]},
     )
 
 
@@ -117,7 +153,16 @@ def _fallback(inp: ExtractInput) -> str:
 
 
 async def fetch_body(inp: ExtractInput, client: httpx.AsyncClient) -> ExtractResult:
-    """본문을 얻는다. 절대 예외를 올리지 않는다(실패 → 요약 + error)."""
+    """본문을 얻는다. 절대 예외를 올리지 않는다(실패 → 요약 + error). 전체 시간 상한이 있다."""
+    try:
+        return await asyncio.wait_for(_fetch_body(inp, client), FETCH_DEADLINE_S)
+    except TimeoutError:
+        return ExtractResult(
+            inp.item_id, _fallback(inp), "fallback", f"extract: {FETCH_DEADLINE_S:.0f}초 초과"
+        )
+
+
+async def _fetch_body(inp: ExtractInput, client: httpx.AsyncClient) -> ExtractResult:
     try:
         if inp.kind == "post":
             body = await fetch_article(client, inp.url)
@@ -139,8 +184,9 @@ async def fetch_body(inp: ExtractInput, client: httpx.AsyncClient) -> ExtractRes
 
 
 def apply_result(item: Item, result: ExtractResult) -> None:
-    item.body = result.body
-    item.body_hash = body_hash(result.body)
+    body = result.body.replace("\x00", "")  # Postgres text 는 NUL 을 거부한다
+    item.body = body
+    item.body_hash = body_hash(body)
     item.error = result.error
     item.status = "extracted"
 

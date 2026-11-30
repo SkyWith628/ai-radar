@@ -211,7 +211,8 @@ async def test_full_cycle_with_llm(
     assert gpt_post.body and "launch post explains" in gpt_post.body
     assert robot.body == "Robot startup raises" and robot.error  # 502 → 제목으로 대체
     assert paper.body == "GPT9 architecture details"
-    assert poison.error and poison.error.startswith("enrich:")
+    # enrich_item 밖으로 나온 예외는 일시 오류로 세어 다음 사이클에 재시도(상한 있음)
+    assert poison.error and poison.error.startswith("enrich-retry[1]")
     assert {i.status for i in (gpt_post, robot, paper, poison)} == {"indexed"}
 
     cluster = await db_session.get(Cluster, paper.cluster_id)

@@ -126,7 +126,7 @@ class MetricSnapshot(Base):
     """스타·다운로드 같은 누적 수치 스냅샷. 급상승 = 최근 24시간 증가량."""
 
     __tablename__ = "metric_snapshots"
-    __table_args__ = (Index("ix_metric_key_time", "entity_key", "captured_at"),)
+    __table_args__ = (Index("ix_metric_key_metric_time", "entity_key", "metric", "captured_at"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     entity_key: Mapped[str] = mapped_column(String(256))  # 예: github:owner/repo, hf:org/model

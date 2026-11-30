@@ -2,6 +2,7 @@ import asyncio
 import re
 from datetime import UTC, datetime, timedelta
 
+import anthropic
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
@@ -54,7 +55,10 @@ async def ask(
         summary = " ".join(enr.summary_ko) if enr and enr.summary_ko else (item.raw_summary or "")
         blocks.append(f"[{n}] {item.title}\n{summary}\n{item.url}")
     user = f"질문: {body.question}\n\n자료:\n{untrusted(chr(10).join(blocks))}"
-    answer = await llm.text(model=cfg.model_report, system=SYSTEM, user=user)
+    try:
+        answer = await llm.text(model=cfg.model_report or cfg.model_bulk, system=SYSTEM, user=user)
+    except anthropic.APIError as exc:
+        raise HTTPException(status_code=502, detail=f"LLM 호출 실패: {type(exc).__name__}") from exc
 
     cited = {int(m) for m in re.findall(r"\[(\d+)\]", answer)}
     chosen = [item for n, (item, _) in enumerate(rows, start=1) if n in cited]

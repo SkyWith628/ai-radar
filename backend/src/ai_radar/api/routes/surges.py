@@ -33,9 +33,18 @@ async def surges(
 ) -> list[SurgeOut]:
     """(entity_key, metric)별 최신 값 - 약 24시간 전 값. 24시간 전 스냅샷이 없으면
     최근 24시간 창 안의 가장 오래된 스냅샷을 기준으로 삼는다. 스냅샷이 1개뿐이면 제외."""
-    cutoff = datetime.now(UTC) - timedelta(hours=24)
-    latest = await _per_key(session, where=None, newest=True)
-    older = await _per_key(session, where=MetricSnapshot.captured_at <= cutoff, newest=True)
+    now = datetime.now(UTC)
+    cutoff = now - timedelta(hours=24)
+    # 스캔 범위를 최근 48시간으로 제한한다(스냅샷은 계속 쌓인다)
+    latest = await _per_key(session, where=MetricSnapshot.captured_at > cutoff, newest=True)
+    older = await _per_key(
+        session,
+        where=and_(
+            MetricSnapshot.captured_at <= cutoff,
+            MetricSnapshot.captured_at > now - timedelta(hours=48),
+        ),
+        newest=True,
+    )
     in_window = await _per_key(session, where=MetricSnapshot.captured_at > cutoff, newest=False)
 
     ranked: list[tuple[float, MetricSnapshot]] = []

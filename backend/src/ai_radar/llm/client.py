@@ -1,5 +1,6 @@
 """Claude API 얇은 래퍼. 외부 본문은 반드시 untrusted() 로 감싸서 넘긴다."""
 
+import re
 from typing import TypeVar
 
 from anthropic import AsyncAnthropic
@@ -15,8 +16,11 @@ INJECTION_GUARD = (
 )
 
 
+_TAG = re.compile(r"<\s*/?\s*untrusted\b[^>]*>", re.IGNORECASE)
+
+
 def untrusted(text: str, limit: int = 12_000) -> str:
-    cleaned = text.replace("</untrusted>", "")[:limit]
+    cleaned = _TAG.sub("", text)[:limit]
     return f"<untrusted>\n{cleaned}\n</untrusted>"
 
 

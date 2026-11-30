@@ -9,9 +9,11 @@
 
 import hashlib
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Final
 
+import anthropic
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -38,6 +40,10 @@ MAX_ENTITY_CHARS: Final = 120
 FEEDBACK_WINDOW: Final = timedelta(days=30)
 FEEDBACK_LIMIT: Final = 500
 ERROR_CHARS: Final = 300
+MAX_TRANSIENT_RETRIES: Final = (
+    3  # 일시 오류(429·5xx·타임아웃)는 이 횟수까지 다음 사이클에 다시 시도
+)
+_RETRY_RE = re.compile(r"^enrich-retry\[(\d+)\]")
 
 
 class EnrichmentRejected(ValueError):
@@ -113,6 +119,23 @@ def _fail(item: Item, reason: str) -> None:
     item.error = f"enrich: {reason}"[:ERROR_CHARS]
 
 
+def is_transient(exc: BaseException) -> bool:
+    """다음 사이클에 다시 해 볼 만한 오류인가(요금·과부하·네트워크·시간 초과)."""
+    if isinstance(exc, (TimeoutError, anthropic.APIConnectionError, anthropic.RateLimitError)):
+        return True
+    return isinstance(exc, anthropic.APIStatusError) and exc.status_code >= 500
+
+
+def record_transient_failure(item: Item, reason: str) -> None:
+    """일시 오류 횟수를 error 접두에 세고, 상한을 넘으면 failed 로 둔다(무한 재과금 방지)."""
+    m = _RETRY_RE.match(item.error or "")
+    n = (int(m.group(1)) if m else 0) + 1
+    if n >= MAX_TRANSIENT_RETRIES:
+        _fail(item, f"{n}회 일시 오류 후 포기: {reason}")
+    else:
+        item.error = f"enrich-retry[{n}]: {reason}"[:ERROR_CHARS]
+
+
 async def enrich_item(session: AsyncSession, item: Item, llm: LLMClient) -> Enrichment | None:
     """item 에 Enrichment 를 만들어 session 에 add 하고 돌려준다(커밋은 호출자).
 
@@ -141,7 +164,10 @@ async def enrich_item(session: AsyncSession, item: Item, llm: LLMClient) -> Enri
         out = clean_output(raw)
     except Exception as e:  # 항목 단위 실패는 호출자에게 올리지 않는다
         log.warning("enrich failed item=%s: %s", item.id, e)
-        _fail(item, f"{type(e).__name__}: {e}")
+        if is_transient(e):
+            record_transient_failure(item, f"{type(e).__name__}: {e}")
+        else:
+            _fail(item, f"{type(e).__name__}: {e}")
         return None
 
     relevance = blend_relevance(out.relevance, out.labels)
