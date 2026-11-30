@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     embed_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embed_dim: int = 384
     http_user_agent: str = "ai-radar/0.1 (personal research dashboard)"
+    # 쇼츠 음성·렌더 파일 위치(레포·클라우드 동기화 폴더 밖). ~ 는 사용할 때 펼친다.
+    shorts_media_dir: str = "~/ai-radar-shorts/media"
+    shorts_model: str = "claude-sonnet-5-5"  # 대본 생성용
 
     @property
     def llm_enabled(self) -> bool:

@@ -28,6 +28,7 @@ services:
     command: ["sh", "-c", "uv run --no-dev alembic upgrade head && uv run --no-dev uvicorn ai_radar.api.main:app --host 0.0.0.0 --port 8000"]
     volumes:
       - embedcache:/root/.cache # /ask 질문 임베딩용 fastembed 모델 캐시(worker 와 공유)
+      - shortsmedia:/root/ai-radar-shorts # 쇼츠 음성·렌더 파일(settings.shorts_media_dir)
     healthcheck:
       test: ["CMD", "uv", "run", "--no-dev", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=3)"]
       interval: 30s
@@ -52,7 +53,9 @@ services:
       api: { condition: service_healthy } # api 가 마이그레이션을 먼저 돌린다
 
   web:
-    build: ./web
+    build:
+      context: . # 쇼츠 미리보기가 studio/src 를 쓴다(.dockerignore 로 비밀·무거운 파일 제외)
+      dockerfile: web/Dockerfile
     restart: unless-stopped
     logging: *logging
     ports:
@@ -67,3 +70,4 @@ services:
 volumes:
   pgdata:
   embedcache:
+  shortsmedia:

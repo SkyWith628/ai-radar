@@ -191,7 +191,7 @@ export interface Source {
   name: string
 }
 
-export type Tab = 'radar' | 'trends' | 'graph' | 'ask' | 'sources'
+export type Tab = 'radar' | 'trends' | 'graph' | 'ask' | 'sources' | 'studio'
 
 export type DataMode = 'loading' | 'real' | 'mock'
 
@@ -202,3 +202,136 @@ export type RangeId = '24h' | '7d' | '30d'
 export type ListTab = 'notable' | 'all' | 'off'
 
 export type Density = 'comfortable' | 'compact'
+
+// ── 쇼츠(0단계): backend/src/ai_radar/schemas.py 와 1:1. ──
+export type ShortFormat = 'signal3'
+
+/** approved → scripted → reviewed → voiced → rendered → ready → published. 뒤로는 언제나, 앞으로는 한 단계씩(조건 불만족 409). */
+export type ShortStatus = 'approved' | 'scripted' | 'reviewed' | 'voiced' | 'rendered' | 'ready' | 'published'
+
+export interface SourceSentence {
+  id: string // s1, s2 ... (항목마다 1부터)
+  text: string
+}
+
+export interface ShortSource {
+  item_id: number
+  title: string
+  url: string
+  source: SourceId
+  topic: TopicId | null
+  score: number | null
+  metrics: Record<string, number>
+  sentences: SourceSentence[]
+}
+
+export interface Beat {
+  item_id: number | null // 훅·마무리는 null
+  say: string // 1~300자
+  on_screen: string // ≤ 40자
+  source_refs: string[] // "<item_id>:s3"
+}
+
+export interface Check {
+  beat_index: number // -1 = 훅
+  kind: 'number' | 'support'
+  status: 'ok' | 'warn' | 'fail'
+  detail: string
+}
+
+export interface ScriptOut {
+  version: number
+  hook: string
+  beats: Beat[]
+  title: string
+  description: string
+  hashtags: string[]
+  checks: Check[]
+  edited: boolean
+  model: string | null
+  created_at: string
+}
+
+export interface ScriptIn {
+  hook: string // 1~60자
+  beats: Beat[] // 1~12개
+  title: string // 1~100자
+  description: string // ≤ 5000자
+  hashtags: string[] // ≤ 15개
+}
+
+export interface ShortOut {
+  id: number
+  format: ShortFormat
+  status: ShortStatus
+  item_ids: number[]
+  title: string | null
+  my_take: string | null
+  has_voice: boolean
+  voice_duration_s: number | null
+  render_path: string | null
+  published_url: string | null
+  ai_disclosed: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface ShortDetailOut {
+  short: ShortOut
+  script: ScriptOut | null
+  sources: ShortSource[]
+  blocking: string[] // 다음 단계로 못 가는 이유(한국어)
+}
+
+export interface ShortCreateIn {
+  format?: ShortFormat
+  item_ids: number[] // 1~3개
+}
+
+export interface ShortPatchIn {
+  status?: ShortStatus
+  my_take?: string // ≤ 120자
+  title?: string
+  render_path?: string
+  published_url?: string
+  ai_disclosed?: boolean
+}
+
+export interface CandidateOut {
+  item: ItemOut
+  candidate_score: number // 0~1
+  suggested_format: ShortFormat
+  reasons: string[]
+}
+
+export interface RenderItem {
+  item_id: number
+  title: string
+  source: SourceId
+  topic: TopicId | null
+  score: number | null
+  metrics: Record<string, number>
+}
+
+export interface RenderBeat {
+  kind: 'hook' | 'item' | 'take' | 'outro'
+  say: string
+  on_screen: string
+  start_s: number
+  end_s: number
+  item: RenderItem | null
+  numbers: string[]
+}
+
+export interface RenderProps {
+  short_id: number
+  format: ShortFormat
+  fps: number
+  width: number
+  height: number
+  duration_s: number
+  beats: RenderBeat[]
+  my_take: string
+  voice_url: string | null
+  date_label: string
+}

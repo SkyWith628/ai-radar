@@ -225,3 +225,49 @@ class EntityMention(Base):
     )
     cluster_id: Mapped[int | None] = mapped_column(Integer)  # 없으면 item 단독 사건
     seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+# ---------------------------------------------------------------- shorts (0단계)
+
+
+class Short(Base):
+    """쇼츠 한 편. 상태: candidate→approved→scripted→reviewed→voiced→rendered→ready→published."""
+
+    __tablename__ = "shorts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    format: Mapped[str] = mapped_column(String(32), default="signal3")  # 0단계는 signal3 하나
+    status: Mapped[str] = mapped_column(String(16), default="approved", index=True)
+    item_ids: Mapped[list[int]] = mapped_column(JsonB)  # 다루는 항목(순서대로)
+    title: Mapped[str | None] = mapped_column(Text)
+    my_take: Mapped[str | None] = mapped_column(Text)  # 사람의 한 줄 판단(없으면 렌더 불가)
+    voice_path: Mapped[str | None] = mapped_column(Text)  # settings.shorts_media_dir 기준 상대 경로
+    voice_duration_s: Mapped[float | None] = mapped_column(Float)
+    render_path: Mapped[str | None] = mapped_column(Text)
+    published_url: Mapped[str | None] = mapped_column(Text)
+    ai_disclosed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ShortScript(Base):
+    """대본 버전. 생성(LLM)·사람 편집 모두 새 버전으로 쌓는다(최신 = version 최대)."""
+
+    __tablename__ = "short_scripts"
+    __table_args__ = (UniqueConstraint("short_id", "version", name="uq_short_script_version"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    short_id: Mapped[int] = mapped_column(ForeignKey("shorts.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    hook: Mapped[str] = mapped_column(Text)
+    beats: Mapped[list[dict[str, Any]]] = mapped_column(JsonB)  # schemas.Beat
+    title: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text)
+    hashtags: Mapped[list[str]] = mapped_column(JsonB)
+    checks: Mapped[list[dict[str, Any]]] = mapped_column(JsonB, default=list)  # schemas.Check
+    edited: Mapped[bool] = mapped_column(Boolean, default=False)  # 사람이 고친 버전
+    model: Mapped[str | None] = mapped_column(String(128))
+    prompt_version: Mapped[str | None] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

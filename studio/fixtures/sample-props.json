@@ -1,0 +1,100 @@
+{
+  "short_id": 0,
+  "format": "signal3",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "duration_s": 45.0,
+  "beats": [
+    {
+      "kind": "hook",
+      "say": "오늘 AI 판에서 눈여겨볼 신호 세 가지, 45초 안에 정리합니다.",
+      "on_screen": "작게, 싸게, 내 하네스에 맞게",
+      "start_s": 0.0,
+      "end_s": 4.67,
+      "item": null,
+      "numbers": []
+    },
+    {
+      "kind": "item",
+      "say": "첫 번째, 깃허브의 미니마인드. 6400만 파라미터짜리 초소형 LLM을 사전학습부터 강화학습까지 직접 짜 보는 프로젝트로, 스타가 7만 3천 개를 넘었습니다.",
+      "on_screen": "LLM을 처음부터 직접 학습",
+      "start_s": 4.67,
+      "end_s": 16.33,
+      "item": {
+        "item_id": 134,
+        "title": "jingyaogong/minimind",
+        "source": "github",
+        "topic": "MODEL",
+        "score": 0.6897,
+        "metrics": {
+          "stars": 73123.0,
+          "stars_today": 353.0
+        }
+      },
+      "numbers": [
+        "64M",
+        "73,123"
+      ]
+    },
+    {
+      "kind": "item",
+      "say": "두 번째, 인클링 2 미니. 총 260억 파라미터 중 토큰당 30억만 쓰는 MoE 모델이고, 컨텍스트는 100만 토큰까지 지원합니다.",
+      "on_screen": "26B 중 3B만 쓰는 로컬 MoE",
+      "start_s": 16.33,
+      "end_s": 25.83,
+      "item": {
+        "item_id": 157,
+        "title": "Welcome Inkling 2 Mini, Cutting-edge Performance for your Local Setup",
+        "source": "blog",
+        "topic": "MODEL",
+        "score": 0.7348,
+        "metrics": {}
+      },
+      "numbers": [
+        "26B",
+        "3B"
+      ]
+    },
+    {
+      "kind": "item",
+      "say": "세 번째, 하네스 어댑터. 쓰는 하네스에 맞춰 LoRA를 붙였더니 터미널 벤치 통과율이 39%에서 55%로 올랐고, 토큰은 절반 가까이 줄었습니다.",
+      "on_screen": "하네스 맞춤 LoRA로 +16%p",
+      "start_s": 25.83,
+      "end_s": 36.5,
+      "item": {
+        "item_id": 158,
+        "title": "Introducing harness adapters: adapt your favorite model to your harness to improve performance and cost",
+        "source": "blog",
+        "topic": "AGENT",
+        "score": 0.6382,
+        "metrics": {}
+      },
+      "numbers": [
+        "39%→55%",
+        "2.9K→1.5K"
+      ]
+    },
+    {
+      "kind": "take",
+      "say": "제 생각엔 모델을 키우기보다 내가 쓰는 도구에 맞추는 쪽이 당장 체감이 큽니다.",
+      "on_screen": "",
+      "start_s": 36.5,
+      "end_s": 42.0,
+      "item": null,
+      "numbers": []
+    },
+    {
+      "kind": "outro",
+      "say": "내일도 시그널 3로 만나요.",
+      "on_screen": "내일도 시그널 3로 만나요",
+      "start_s": 42.0,
+      "end_s": 45.0,
+      "item": null,
+      "numbers": []
+    }
+  ],
+  "my_take": "모델을 키우는 것보다 내가 쓰는 도구에 맞추는 쪽이 당장 체감이 크다.",
+  "voice_url": null,
+  "date_label": "2026.11.30"
+}
