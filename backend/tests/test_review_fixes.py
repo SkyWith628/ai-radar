@@ -83,3 +83,15 @@ def test_transient_failures_are_capped() -> None:
         assert (item.error or "").startswith("enrich-retry[")
     enrich.record_transient_failure(item, "RateLimitError")
     assert item.status == "failed"
+
+
+def test_empty_env_values_fall_back_to_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    """.env 의 `MODEL_BULK=` 같은 빈 값이 기본 모델 ID 를 지우면 LLM 이 조용히 꺼진다."""
+    from ai_radar.config import Settings
+
+    monkeypatch.setenv("MODEL_BULK", "")
+    monkeypatch.setenv("MODEL_REPORT", "")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    s = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert s.model_bulk and s.model_report
+    assert s.llm_enabled
