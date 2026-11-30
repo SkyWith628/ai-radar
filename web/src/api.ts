@@ -1,0 +1,102 @@
+// /api 타입 클라이언트. 엔드포인트 목록은 backend/src/ai_radar/schemas.py 문서 문자열과 같다.
+import type {
+  AskIn,
+  AskOut,
+  FeedbackIn,
+  ItemOut,
+  ItemPage,
+  SourceId,
+  SourceStat,
+  StatsOut,
+  SurgeOut,
+  TopicId,
+  TrendOut,
+} from './types'
+
+const BASE = '/api'
+
+export class ApiError extends Error {
+  readonly status: number // 0 = 네트워크 오류(서버 미연결)
+  readonly detail: string | null
+
+  constructor(status: number, message: string, detail: string | null = null) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.detail = detail
+  }
+}
+
+type Query = Record<string, string | number | undefined | null>
+
+function qs(q: Query): string {
+  const p = new URLSearchParams()
+  for (const [k, v] of Object.entries(q)) {
+    if (v === undefined || v === null || v === '') continue
+    p.set(k, String(v))
+  }
+  const s = p.toString()
+  return s ? `?${s}` : ''
+}
+
+async function readDetail(res: Response): Promise<string | null> {
+  try {
+    const body: unknown = await res.json()
+    if (body && typeof body === 'object' && 'detail' in body) {
+      const d = (body as { detail: unknown }).detail
+      return typeof d === 'string' ? d : JSON.stringify(d)
+    }
+  } catch {
+    // 본문이 JSON 이 아니면 무시
+  }
+  return null
+}
+
+async function request<T>(path: string, init: RequestInit & { signal?: AbortSignal } = {}): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      ...init,
+      headers: { Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers },
+    })
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e
+    throw new ApiError(0, 'API에 연결할 수 없다')
+  }
+  if (!res.ok) {
+    const detail = await readDetail(res)
+    throw new ApiError(res.status, `HTTP ${res.status}`, detail)
+  }
+  if (res.status === 204) return undefined as T
+  const ct = res.headers.get('content-type') ?? ''
+  // Vite 프록시가 백엔드 없이 index.html 을 돌려주는 경우를 막는다
+  if (!ct.includes('application/json')) throw new ApiError(0, 'JSON 응답이 아니다')
+  return (await res.json()) as T
+}
+
+export interface ItemQuery {
+  topic?: TopicId | null
+  source?: SourceId | null
+  q?: string | null
+  limit?: number
+  offset?: number
+  since_hours?: number | null
+}
+
+export const api = {
+  health: (signal?: AbortSignal) => request<{ status: string }>('/health', { signal }),
+  stages: (signal?: AbortSignal) => request<string[]>('/stages', { signal }),
+  items: (q: ItemQuery = {}, signal?: AbortSignal) =>
+    request<ItemPage>(`/items${qs({ limit: 50, offset: 0, ...q })}`, { signal }),
+  item: (id: number, signal?: AbortSignal) => request<ItemOut>(`/items/${id}`, { signal }),
+  surges: (limit = 12, signal?: AbortSignal) => request<SurgeOut[]>(`/surges${qs({ limit })}`, { signal }),
+  trends: (days = 14, signal?: AbortSignal) => request<TrendOut>(`/trends${qs({ days })}`, { signal }),
+  sources: (signal?: AbortSignal) => request<SourceStat[]>('/sources', { signal }),
+  stats: (signal?: AbortSignal) => request<StatsOut>('/stats', { signal }),
+  feedback: (body: FeedbackIn) => request<void>('/feedback', { method: 'POST', body: JSON.stringify(body) }),
+  ask: (body: AskIn, signal?: AbortSignal) =>
+    request<AskOut>('/ask', { method: 'POST', body: JSON.stringify(body), signal }),
+}
+
+/** SSE 주소. after_id 이후 이벤트만 받는다. */
+export const eventsUrl = (afterId: number | null): string => `${BASE}/events/stream${qs({ after_id: afterId })}`
