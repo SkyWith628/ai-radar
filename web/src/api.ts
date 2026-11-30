@@ -1,6 +1,14 @@
 // /api 타입 클라이언트. 엔드포인트 목록은 backend/src/ai_radar/schemas.py 문서 문자열과 같다.
 import type {
   AskIn,
+  CandidateOut,
+  RenderProps,
+  ScriptIn,
+  ShortCreateIn,
+  ShortDetailOut,
+  ShortOut,
+  ShortPatchIn,
+  ShortStatus,
   AskOut,
   EntityDetailOut,
   EntityKind,
@@ -62,10 +70,12 @@ async function readDetail(res: Response): Promise<string | null> {
 
 async function request<T>(path: string, init: RequestInit & { signal?: AbortSignal } = {}): Promise<T> {
   let res: Response
+  // FormData 는 브라우저가 multipart 경계를 넣도록 Content-Type 을 비워 둔다
+  const json = init.body !== undefined && init.body !== null && !(init.body instanceof FormData)
   try {
     res = await fetch(`${BASE}${path}`, {
       ...init,
-      headers: { Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers },
+      headers: { Accept: 'application/json', ...(json ? { 'Content-Type': 'application/json' } : {}), ...init.headers },
     })
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e
@@ -126,7 +136,30 @@ export const api = {
   mergeEntities: (body: MergeIn) => request<EntityOut>('/entities/merge', { method: 'POST', body: JSON.stringify(body) }),
   splitAlias: (id: number, body: SplitAliasIn) =>
     request<EntityOut>(`/entities/${id}/split-alias`, { method: 'POST', body: JSON.stringify(body) }),
+
+  // ── 쇼츠(0단계) ──
+  shortCandidates: (limit = 5, signal?: AbortSignal) =>
+    request<CandidateOut[]>(`/shorts/candidates${qs({ limit })}`, { signal }),
+  shorts: (status?: ShortStatus | null, signal?: AbortSignal) => request<ShortOut[]>(`/shorts${qs({ status })}`, { signal }),
+  createShort: (body: ShortCreateIn) => request<ShortDetailOut>('/shorts', { method: 'POST', body: JSON.stringify(body) }),
+  short: (id: number, signal?: AbortSignal) => request<ShortDetailOut>(`/shorts/${id}`, { signal }),
+  generateScript: (id: number) => request<ShortDetailOut>(`/shorts/${id}/script`, { method: 'POST' }),
+  saveScript: (id: number, body: ScriptIn) =>
+    request<ShortDetailOut>(`/shorts/${id}/script`, { method: 'PUT', body: JSON.stringify(body) }),
+  checkScript: (id: number) => request<ShortDetailOut>(`/shorts/${id}/check`, { method: 'POST' }),
+  patchShort: (id: number, body: ShortPatchIn) =>
+    request<ShortOut>(`/shorts/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  uploadVoice: (id: number, file: File, durationS: number | null) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    if (durationS !== null) fd.append('duration_s', durationS.toFixed(3))
+    return request<ShortOut>(`/shorts/${id}/voice`, { method: 'POST', body: fd })
+  },
+  shortProps: (id: number, signal?: AbortSignal) => request<RenderProps>(`/shorts/${id}/props`, { signal }),
 }
+
+/** 녹음 파일 주소(<audio src>). 바뀐 파일을 다시 받도록 v 를 붙인다. */
+export const voiceUrl = (id: number, v: string): string => `${BASE}/shorts/${id}/voice${qs({ v })}`
 
 /** SSE 주소. after_id 이후 이벤트만 받는다. */
 export const eventsUrl = (afterId: number | null): string => `${BASE}/events/stream${qs({ after_id: afterId })}`
