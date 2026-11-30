@@ -1,0 +1,504 @@
+"""쇼츠 0단계 API. 사람이 반드시 검토하도록 상태 전환을 서버가 막는다(409).
+
+상태 규칙(schemas.ShortStatus):
+- 뒤로 가는 전환은 언제나 허용. 앞으로는 한 단계씩, 조건을 만족할 때만.
+- scripted: 대본 있음 / reviewed: 최신 대본에 fail 검사 없음 + my_take 있음 / voiced: 음성 있음
+  / rendered: render_path 있음 / published: published_url 있음
+- ready: AI 사용 표시를 사람이 확인했어야 한다. DB 의 ai_disclosed 는 기본값 False 라
+  "아직 안 정함"과 "표시 안 함"을 구분할 수 없으므로,
+  ready 로 가는 PATCH 에 ai_disclosed(true/false)를 같이 보내거나 이미 true 로 저장돼 있어야 한다.
+- 대본을 다시 만들거나(POST) 고치면(PUT) reviewed 이후 상태는 scripted 로 돌아간다.
+"""
+
+import asyncio
+import math
+from typing import Annotated, Final, cast, get_args
+
+import anthropic
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import FileResponse
+from pydantic import ValidationError
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ai_radar.api.deps import LLMDep, SessionDep, SettingsDep
+from ai_radar.config import Settings
+from ai_radar.db.models import Enrichment, Item, Short, ShortScript
+from ai_radar.schemas import (
+    Beat,
+    CandidateOut,
+    Check,
+    RenderItem,
+    RenderProps,
+    ScriptIn,
+    ScriptOut,
+    ShortCreateIn,
+    ShortDetailOut,
+    ShortFormat,
+    ShortOut,
+    ShortPatchIn,
+    ShortSource,
+    ShortStatus,
+)
+from ai_radar.shorts import media
+from ai_radar.shorts.candidates import find_candidates
+from ai_radar.shorts.checks import edited_checks, full_checks, has_fail, number_results
+from ai_radar.shorts.script import SCRIPT_VERSION, generate_script
+from ai_radar.shorts.sources import build_source, metrics_of, primary_topic
+from ai_radar.shorts.timing import build_props
+from ai_radar.topics import SourceId
+
+router = APIRouter(prefix="/shorts", tags=["shorts"])
+
+STATUSES: Final[tuple[ShortStatus, ...]] = get_args(ShortStatus)
+REVIEWED_AT: Final = STATUSES.index("reviewed")
+LLM_OFF: Final = "LLM이 꺼져 있습니다. ANTHROPIC_API_KEY와 모델 설정을 확인하세요."
+
+
+# ---------------------------------------------------------------- 조회 헬퍼
+
+
+async def _short(session: AsyncSession, short_id: int) -> Short:
+    short = await session.get(Short, short_id)
+    if short is None:
+        raise HTTPException(status_code=404, detail="쇼츠를 찾을 수 없습니다.")
+    return short
+
+
+async def _latest(session: AsyncSession, short_id: int) -> ShortScript | None:
+    return await session.scalar(
+        select(ShortScript)
+        .where(ShortScript.short_id == short_id)
+        .order_by(ShortScript.version.desc())
+        .limit(1)
+    )
+
+
+async def _rows(session: AsyncSession, item_ids: list[int]) -> list[tuple[Item, Enrichment | None]]:
+    res = await session.execute(
+        select(Item, Enrichment)
+        .outerjoin(Enrichment, Enrichment.item_id == Item.id)
+        .where(Item.id.in_(item_ids))
+    )
+    by_id = {r[0].id: (r[0], r[1]) for r in res.all()}
+    return [by_id[i] for i in item_ids if i in by_id]
+
+
+async def _sources(session: AsyncSession, short: Short) -> list[ShortSource]:
+    return [build_source(item, enr) for item, enr in await _rows(session, list(short.item_ids))]
+
+
+def _script_in(row: ShortScript) -> ScriptIn:
+    return ScriptIn.model_validate(
+        {
+            "hook": row.hook,
+            "beats": row.beats,
+            "title": row.title,
+            "description": row.description,
+            "hashtags": row.hashtags,
+        }
+    )
+
+
+def _checks(row: ShortScript | None) -> list[Check]:
+    return [Check.model_validate(c) for c in row.checks or []] if row else []
+
+
+def _short_out(s: Short) -> ShortOut:
+    return ShortOut(
+        id=s.id,
+        format=cast(ShortFormat, s.format),
+        status=cast(ShortStatus, s.status),
+        item_ids=list(s.item_ids),
+        title=s.title,
+        my_take=s.my_take,
+        has_voice=bool(s.voice_path),
+        voice_duration_s=s.voice_duration_s,
+        render_path=s.render_path,
+        published_url=s.published_url,
+        ai_disclosed=s.ai_disclosed,
+        created_at=s.created_at,
+        updated_at=s.updated_at,
+    )
+
+
+def _script_out(row: ShortScript) -> ScriptOut:
+    return ScriptOut(
+        version=row.version,
+        hook=row.hook,
+        beats=[Beat.model_validate(b) for b in row.beats],
+        title=row.title,
+        description=row.description,
+        hashtags=list(row.hashtags),
+        checks=_checks(row),
+        edited=row.edited,
+        model=row.model,
+        created_at=row.created_at,
+    )
+
+
+# ---------------------------------------------------------------- 상태 규칙
+
+
+def requirements(
+    target: ShortStatus,
+    *,
+    script: ShortScript | None,
+    my_take: str | None,
+    voice_path: str | None,
+    render_path: str | None,
+    published_url: str | None,
+    disclosure_confirmed: bool,
+) -> list[str]:
+    """target 으로 (한 단계 앞으로) 가려면 남은 조건. 비면 갈 수 있다."""
+    missing: list[str] = []
+    if target == "scripted" and script is None:
+        missing.append("대본이 없습니다. 대본을 먼저 만드세요.")
+    elif target == "reviewed":
+        if script is None:
+            missing.append("대본이 없습니다.")
+        elif has_fail(_checks(script)):
+            missing.append("최신 대본에 실패한 사실 확인(fail)이 있습니다.")
+        if not (my_take or "").strip():
+            missing.append("내 판단(my_take)을 한 줄 적어야 합니다.")
+    elif target == "voiced" and not voice_path:
+        missing.append("음성 파일이 없습니다.")
+    elif target == "rendered" and not render_path:
+        missing.append("렌더 결과 경로(render_path)가 없습니다.")
+    elif target == "ready" and not disclosure_confirmed:
+        missing.append("AI 사용 표시 여부(ai_disclosed)를 확인해 같은 요청에 보내야 합니다.")
+    elif target == "published" and not published_url:
+        missing.append("게시 주소(published_url)가 없습니다.")
+    return missing
+
+
+def _next(status: str) -> ShortStatus | None:
+    i = STATUSES.index(cast(ShortStatus, status))
+    return STATUSES[i + 1] if i + 1 < len(STATUSES) else None
+
+
+def blocking(short: Short, script: ShortScript | None) -> list[str]:
+    nxt = _next(short.status)
+    if nxt is None:
+        return []
+    return requirements(
+        nxt,
+        script=script,
+        my_take=short.my_take,
+        voice_path=short.voice_path,
+        render_path=short.render_path,
+        published_url=short.published_url,
+        disclosure_confirmed=short.ai_disclosed,
+    )
+
+
+def _back_to_scripted(short: Short) -> None:
+    """대본이 바뀌면 사람 검토를 다시 받아야 한다."""
+    if short.status == "approved" or STATUSES.index(cast(ShortStatus, short.status)) >= REVIEWED_AT:
+        short.status = "scripted"
+
+
+async def _detail(session: AsyncSession, short: Short) -> ShortDetailOut:
+    script = await _latest(session, short.id)
+    return ShortDetailOut(
+        short=_short_out(short),
+        script=_script_out(script) if script else None,
+        sources=await _sources(session, short),
+        blocking=blocking(short, script),
+    )
+
+
+async def _save_script(
+    session: AsyncSession,
+    short: Short,
+    script: ScriptIn,
+    checks: list[Check],
+    *,
+    edited: bool,
+    model: str | None,
+    prompt_version: str | None,
+) -> None:
+    version = (
+        await session.scalar(
+            select(func.max(ShortScript.version)).where(ShortScript.short_id == short.id)
+        )
+        or 0
+    ) + 1
+    session.add(
+        ShortScript(
+            short_id=short.id,
+            version=version,
+            hook=script.hook,
+            beats=[b.model_dump() for b in script.beats],
+            title=script.title,
+            description=script.description,
+            hashtags=list(script.hashtags),
+            checks=[c.model_dump() for c in checks],
+            edited=edited,
+            model=model,
+            prompt_version=prompt_version,
+        )
+    )
+    if not short.title:
+        short.title = script.title
+    _back_to_scripted(short)
+    await session.commit()
+    await session.refresh(short)
+
+
+def _require_llm(cfg: Settings) -> None:
+    if not cfg.llm_enabled:
+        raise HTTPException(status_code=503, detail=LLM_OFF)
+
+
+# ---------------------------------------------------------------- 라우트
+
+
+@router.get("/candidates", response_model=list[CandidateOut])
+async def candidates(
+    session: SessionDep, limit: Annotated[int, Query(ge=1, le=30)] = 5
+) -> list[CandidateOut]:
+    return await find_candidates(session, limit)
+
+
+@router.get("", response_model=list[ShortOut])
+async def list_shorts(session: SessionDep, status: ShortStatus | None = None) -> list[ShortOut]:
+    stmt = select(Short).order_by(Short.created_at.desc(), Short.id.desc())
+    if status:
+        stmt = stmt.where(Short.status == status)
+    return [_short_out(s) for s in await session.scalars(stmt)]
+
+
+@router.post("", response_model=ShortDetailOut, status_code=201)
+async def create_short(body: ShortCreateIn, session: SessionDep) -> ShortDetailOut:
+    ids = list(dict.fromkeys(body.item_ids))
+    found = set(await session.scalars(select(Item.id).where(Item.id.in_(ids))))
+    missing = [i for i in ids if i not in found]
+    if missing:
+        raise HTTPException(
+            status_code=404, detail=f"항목을 찾을 수 없습니다: {', '.join(map(str, missing))}"
+        )
+    short = Short(format=body.format, status="approved", item_ids=ids)
+    session.add(short)
+    await session.commit()
+    await session.refresh(short)
+    return await _detail(session, short)
+
+
+@router.get("/{short_id}", response_model=ShortDetailOut)
+async def get_short(short_id: int, session: SessionDep) -> ShortDetailOut:
+    return await _detail(session, await _short(session, short_id))
+
+
+@router.post("/{short_id}/script", response_model=ShortDetailOut)
+async def generate(
+    short_id: int, session: SessionDep, cfg: SettingsDep, llm: LLMDep
+) -> ShortDetailOut:
+    _require_llm(cfg)
+    short = await _short(session, short_id)
+    sources = await _sources(session, short)
+    if not sources:
+        raise HTTPException(status_code=409, detail="다룰 항목이 없습니다.")
+    try:
+        script = await generate_script(llm, cfg.shorts_model, sources)
+    except anthropic.APIError as exc:
+        raise HTTPException(status_code=502, detail=f"LLM 호출 실패: {type(exc).__name__}") from exc
+    except (ValidationError, ValueError) as exc:
+        raise HTTPException(
+            status_code=502, detail="LLM 대본이 형식에 맞지 않습니다. 다시 시도하세요."
+        ) from exc
+    checks = await full_checks(llm, cfg.model_bulk, script, sources, short.item_ids)
+    await _save_script(
+        session,
+        short,
+        script,
+        checks,
+        edited=False,
+        model=cfg.shorts_model,
+        prompt_version=SCRIPT_VERSION,
+    )
+    return await _detail(session, short)
+
+
+@router.put("/{short_id}/script", response_model=ShortDetailOut)
+async def edit_script(short_id: int, body: ScriptIn, session: SessionDep) -> ShortDetailOut:
+    short = await _short(session, short_id)
+    sources = await _sources(session, short)
+    prev = await _latest(session, short_id)
+    prev_beats = [Beat.model_validate(b) for b in prev.beats] if prev else []
+    checks = edited_checks(body, sources, short.item_ids, prev_beats, _checks(prev))
+    await _save_script(session, short, body, checks, edited=True, model=None, prompt_version=None)
+    return await _detail(session, short)
+
+
+@router.post("/{short_id}/check", response_model=ShortDetailOut)
+async def recheck(
+    short_id: int, session: SessionDep, cfg: SettingsDep, llm: LLMDep
+) -> ShortDetailOut:
+    _require_llm(cfg)
+    short = await _short(session, short_id)
+    row = await _latest(session, short_id)
+    if row is None:
+        raise HTTPException(status_code=409, detail="대본이 없습니다.")
+    sources = await _sources(session, short)
+    checks = await full_checks(llm, cfg.model_bulk, _script_in(row), sources, short.item_ids)
+    row.checks = [c.model_dump() for c in checks]  # 같은 버전의 검사 결과만 갈아 끼운다
+    await session.commit()
+    return await _detail(session, short)
+
+
+@router.patch("/{short_id}", response_model=ShortOut)
+async def patch_short(short_id: int, body: ShortPatchIn, session: SessionDep) -> ShortOut:
+    short = await _short(session, short_id)
+    sent = body.model_fields_set
+    # 먼저 바뀔 값을 계산해 규칙을 확인한다(막히면 아무것도 바꾸지 않는다).
+    my_take = short.my_take
+    if "my_take" in sent:
+        my_take = (body.my_take or "").strip() or None
+    title = short.title
+    if "title" in sent:
+        title = (body.title or "").strip() or None
+    render_path = body.render_path if "render_path" in sent else short.render_path
+    published_url = body.published_url if "published_url" in sent else short.published_url
+    disclosure_sent = "ai_disclosed" in sent and body.ai_disclosed is not None
+    ai_disclosed = bool(body.ai_disclosed) if disclosure_sent else short.ai_disclosed
+
+    target = body.status if "status" in sent else None
+    if target is not None and target != short.status:
+        cur, new = STATUSES.index(cast(ShortStatus, short.status)), STATUSES.index(target)
+        if new > cur + 1:
+            raise HTTPException(
+                status_code=409,
+                detail=f"한 단계씩만 진행할 수 있습니다: {short.status} 다음은 {STATUSES[cur + 1]}",
+            )
+        if new == cur + 1:
+            missing = requirements(
+                target,
+                script=await _latest(session, short_id),
+                my_take=my_take,
+                voice_path=short.voice_path,
+                render_path=render_path,
+                published_url=published_url,
+                disclosure_confirmed=disclosure_sent or short.ai_disclosed,
+            )
+            if missing:
+                raise HTTPException(status_code=409, detail=" ".join(missing))
+        short.status = target
+
+    short.my_take, short.title = my_take, title
+    short.render_path, short.published_url = render_path, published_url
+    short.ai_disclosed = ai_disclosed
+    await session.commit()
+    await session.refresh(short)
+    return _short_out(short)
+
+
+# ---------------------------------------------------------------- 음성
+
+
+async def _read_body(request: Request) -> bytes:
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > media.MAX_BODY_BYTES:
+        raise HTTPException(status_code=413, detail="음성 파일은 20MB 이하만 올릴 수 있습니다.")
+    buf = bytearray()
+    async for chunk in request.stream():
+        buf.extend(chunk)
+        if len(buf) > media.MAX_BODY_BYTES:
+            raise HTTPException(status_code=413, detail="음성 파일은 20MB 이하만 올릴 수 있습니다.")
+    return bytes(buf)
+
+
+def _duration(raw: bytes | None) -> float:
+    try:
+        value = float((raw or b"").decode().strip())
+    except (UnicodeDecodeError, ValueError):
+        value = math.nan
+    if not math.isfinite(value) or not media.MIN_DURATION_S <= value <= media.MAX_DURATION_S:
+        raise HTTPException(
+            status_code=422,
+            detail=f"duration_s 는 {media.MIN_DURATION_S:g}~{media.MAX_DURATION_S:g}초여야 합니다.",
+        )
+    return value
+
+
+@router.post("/{short_id}/voice", response_model=ShortOut)
+async def upload_voice(
+    short_id: int, request: Request, session: SessionDep, cfg: SettingsDep
+) -> ShortOut:
+    """multipart/form-data: file(음성) + duration_s(브라우저가 잰 길이, 초)."""
+    short = await _short(session, short_id)
+    body = await _read_body(request)
+    try:
+        parts = media.parse_multipart(request.headers.get("content-type", ""), body)
+    except media.MultipartError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    file = parts.get("file")
+    if file is None or not file.data:
+        raise HTTPException(status_code=422, detail="음성 파일(file)이 없습니다.")
+    if media.base_type(file.content_type) not in media.AUDIO_TYPES:
+        raise HTTPException(
+            status_code=415,
+            detail="지원하지 않는 음성 형식입니다(mp3·m4a·wav·webm·ogg).",
+        )
+    if len(file.data) > media.MAX_VOICE_BYTES:
+        raise HTTPException(status_code=413, detail="음성 파일은 20MB 이하만 올릴 수 있습니다.")
+    dur = parts.get("duration_s")
+    duration = _duration(dur.data if dur else None)
+
+    rel = await asyncio.to_thread(
+        media.save_voice, cfg.shorts_media_dir, short.id, file.content_type or "", file.data
+    )
+    short.voice_path, short.voice_duration_s = rel, round(duration, 3)
+    if short.status == "reviewed":
+        short.status = "voiced"
+    await session.commit()
+    await session.refresh(short)
+    return _short_out(short)
+
+
+@router.get("/{short_id}/voice")
+async def get_voice(short_id: int, session: SessionDep, cfg: SettingsDep) -> FileResponse:
+    short = await _short(session, short_id)
+    found = await asyncio.to_thread(media.voice_file, cfg.shorts_media_dir, short.voice_path)
+    if found is None:
+        raise HTTPException(status_code=404, detail="음성 파일이 없습니다.")
+    path, ctype = found
+    return FileResponse(path, media_type=ctype)
+
+
+# ---------------------------------------------------------------- 렌더 props
+
+
+@router.get("/{short_id}/props", response_model=RenderProps)
+async def props(short_id: int, session: SessionDep) -> RenderProps:
+    short = await _short(session, short_id)
+    row = await _latest(session, short_id)
+    if row is None:
+        raise HTTPException(status_code=409, detail="대본이 없습니다.")
+    if not (short.my_take or "").strip():
+        raise HTTPException(status_code=409, detail="내 판단(my_take)이 없습니다.")
+    script = _script_in(row)
+    sources = await _sources(session, short)
+    rows = await _rows(session, list(short.item_ids))
+    items = {
+        item.id: RenderItem(
+            item_id=item.id,
+            title=item.title,
+            source=cast(SourceId, item.source),
+            topic=primary_topic(enr),
+            score=enr.score if enr else None,
+            metrics=metrics_of(item),
+        )
+        for item, enr in rows
+    }
+    numbers = {i: r.passed for i, r in number_results(script, sources).items()}
+    has_voice = bool(short.voice_path)
+    return build_props(
+        short_id=short.id,
+        script=script,
+        my_take=(short.my_take or "").strip(),
+        items=items,
+        numbers=numbers,
+        voice_duration_s=short.voice_duration_s if has_voice else None,
+        voice_url=f"/api/shorts/{short.id}/voice" if has_voice else None,
+    )
