@@ -170,6 +170,14 @@ class Entity(Base):
     """그래프 노드. 레포·모델·회사·논문 등. 이름 통합 규칙은 pipeline/graph.py."""
 
     __tablename__ = "entities"
+    __table_args__ = (
+        Index(
+            "ix_entities_name_vector_hnsw",
+            "name_vector",
+            postgresql_using="hnsw",
+            postgresql_ops={"name_vector": "vector_cosine_ops"},
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(256))  # 표시용(가장 많이 쓰인 표기)
