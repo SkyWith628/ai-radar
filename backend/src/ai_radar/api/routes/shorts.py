@@ -15,7 +15,7 @@ import math
 from typing import Annotated, Final, cast, get_args
 
 import anthropic
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
 from sqlalchemy import func, select
@@ -396,18 +396,6 @@ async def patch_short(short_id: int, body: ShortPatchIn, session: SessionDep) ->
 # ---------------------------------------------------------------- 음성
 
 
-async def _read_body(request: Request) -> bytes:
-    declared = request.headers.get("content-length")
-    if declared and declared.isdigit() and int(declared) > media.MAX_BODY_BYTES:
-        raise HTTPException(status_code=413, detail="음성 파일은 20MB 이하만 올릴 수 있습니다.")
-    buf = bytearray()
-    async for chunk in request.stream():
-        buf.extend(chunk)
-        if len(buf) > media.MAX_BODY_BYTES:
-            raise HTTPException(status_code=413, detail="음성 파일은 20MB 이하만 올릴 수 있습니다.")
-    return bytes(buf)
-
-
 def _duration(raw: bytes | None) -> float:
     try:
         value = float((raw or b"").decode().strip())
@@ -423,30 +411,28 @@ def _duration(raw: bytes | None) -> float:
 
 @router.post("/{short_id}/voice", response_model=ShortOut)
 async def upload_voice(
-    short_id: int, request: Request, session: SessionDep, cfg: SettingsDep
+    short_id: int,
+    session: SessionDep,
+    cfg: SettingsDep,
+    file: Annotated[UploadFile, File()],
+    duration_s: Annotated[str | None, Form()] = None,
 ) -> ShortOut:
     """multipart/form-data: file(음성) + duration_s(브라우저가 잰 길이, 초)."""
     short = await _short(session, short_id)
-    body = await _read_body(request)
-    try:
-        parts = media.parse_multipart(request.headers.get("content-type", ""), body)
-    except media.MultipartError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    file = parts.get("file")
-    if file is None or not file.data:
-        raise HTTPException(status_code=422, detail="음성 파일(file)이 없습니다.")
     if media.base_type(file.content_type) not in media.AUDIO_TYPES:
         raise HTTPException(
             status_code=415,
             detail="지원하지 않는 음성 형식입니다(mp3·m4a·wav·webm·ogg).",
         )
-    if len(file.data) > media.MAX_VOICE_BYTES:
+    data = await file.read(media.MAX_VOICE_BYTES + 1)
+    if not data:
+        raise HTTPException(status_code=422, detail="음성 파일(file)이 비었습니다.")
+    if len(data) > media.MAX_VOICE_BYTES:
         raise HTTPException(status_code=413, detail="음성 파일은 20MB 이하만 올릴 수 있습니다.")
-    dur = parts.get("duration_s")
-    duration = _duration(dur.data if dur else None)
+    duration = _duration(duration_s.encode() if duration_s is not None else None)
 
     rel = await asyncio.to_thread(
-        media.save_voice, cfg.shorts_media_dir, short.id, file.content_type or "", file.data
+        media.save_voice, cfg.shorts_media_dir, short.id, file.content_type or "", data
     )
     short.voice_path, short.voice_duration_s = rel, round(duration, 3)
     if short.status == "reviewed":

@@ -31,7 +31,7 @@
   PUT   /shorts/{id}/script             -> ShortDetailOut  body: ScriptIn (사람 편집 = 새 버전, 숫자 대조만 다시)
   POST  /shorts/{id}/check              -> ShortDetailOut  (숫자 대조 + LLM 근거 대조 다시)
   PATCH /shorts/{id}                    -> ShortOut  body: ShortPatchIn (상태 전환 규칙은 ShortStatus 주석)
-  POST  /shorts/{id}/voice              -> ShortOut  multipart file (음성, 길이를 재서 저장)
+  POST  /shorts/{id}/voice              -> ShortOut  multipart file + duration_s(브라우저가 잰 길이, 초)
   GET   /shorts/{id}/voice              -> audio 파일
   GET   /shorts/{id}/props              -> RenderProps  (Remotion 입력, 장면 시각 계산 포함)
 """

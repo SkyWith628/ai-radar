@@ -286,23 +286,6 @@ def test_spoken_chars() -> None:
 # ---------------------------------------------------------------- 음성 저장
 
 
-def test_parse_multipart_binary_roundtrip() -> None:
-    blob = bytes(range(256)) * 10 + b"\r\n--notboundary\r\n"
-    body = (
-        b"--XyZ\r\n"
-        b'Content-Disposition: form-data; name="file"; filename="../../a.mp3"\r\n'
-        b"Content-Type: audio/mpeg\r\n\r\n" + blob + b"\r\n"
-        b"--XyZ\r\n"
-        b'Content-Disposition: form-data; name="duration_s"\r\n\r\n12.5\r\n'
-        b"--XyZ--\r\n"
-    )
-    parts = media.parse_multipart("multipart/form-data; boundary=XyZ", body)
-    assert parts["file"].data == blob and parts["file"].content_type == "audio/mpeg"
-    assert parts["duration_s"].data == b"12.5"
-    with pytest.raises(media.MultipartError):
-        media.parse_multipart("application/json", body)
-
-
 def test_save_voice_stays_inside_media_dir(tmp_path: Path) -> None:
     rel = media.save_voice(str(tmp_path), 5, "audio/webm;codecs=opus", b"abc")
     assert rel == "voice/5.webm" and (tmp_path / "voice" / "5.webm").read_bytes() == b"abc"

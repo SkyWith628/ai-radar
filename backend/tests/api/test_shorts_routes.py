@@ -454,8 +454,6 @@ async def test_voice_validation_and_storage(
 
     monkeypatch.setattr(media, "MAX_VOICE_BYTES", 10)
     assert (await up(data=b"x" * 11)).status_code == 413
-    monkeypatch.setattr(media, "MAX_BODY_BYTES", 100)
-    assert (await up(data=b"x" * 200)).status_code == 413
     monkeypatch.undo()
     assert _tree(media_dir) == []  # 실패한 요청은 파일을 남기지 않는다
 
