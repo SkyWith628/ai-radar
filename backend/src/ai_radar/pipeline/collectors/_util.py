@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from time import struct_time
 from typing import Any
 
-import feedparser  # type: ignore[import-untyped]
+import feedparser
 from selectolax.lexbor import LexborHTMLParser
 
 from ai_radar.pipeline.collectors.base import RawItem
