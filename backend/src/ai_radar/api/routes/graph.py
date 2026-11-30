@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Annotated, cast
@@ -15,7 +16,14 @@ from ai_radar import graph_query
 from ai_radar.api.deps import EmbedderDep, SessionDep
 from ai_radar.api.queries import to_link
 from ai_radar.db.models import Enrichment, Entity, EntityAlias, EntityMention, Item
-from ai_radar.pipeline.graph import item_identity, norm_name, refresh_entities, surface_forms
+from ai_radar.pipeline.graph import (
+    item_identity,
+    key_names,
+    lock_graph,
+    norm_name,
+    refresh_entities,
+    surface_forms,
+)
 from ai_radar.schemas import (
     EntityDetailOut,
     EntityKind,
@@ -104,8 +112,8 @@ async def merge_suggestions(
 ) -> list[MergeSuggestionOut]:
     """이름 임베딩 코사인 유사도 ≥ 0.92 인 쌍. 서로 다른 entity_key 를 가진 쌍은 제외.
 
-    노드마다 가까운 이웃 SUGGEST_K 개만 보는 LATERAL k-NN 이다. name_vector 에 HNSW 인덱스가
-    아직 없어 지금은 노드 수 N 에 대해 O(N²) 거리 계산(개인용 규모에서는 충분).
+    노드마다 가까운 이웃 SUGGEST_K 개만 보는 LATERAL k-NN(name_vector HNSW 인덱스 사용).
+    숫자(버전)가 다른 쌍("Llama 3" / "Llama 3.1")은 규칙 3 에 따라 제안하지 않는다.
     """
     max_dist = 1.0 - MERGE_SIMILARITY
     rows = await session.execute(
@@ -139,8 +147,16 @@ async def merge_suggestions(
     return [
         MergeSuggestionOut(a=outs[a], b=outs[b], similarity=round(min(s, 1.0), 6))
         for a, b, s in pairs
-        if a in outs and b in outs
+        if a in outs and b in outs and _numbers(outs[a].name) == _numbers(outs[b].name)
     ]
+
+
+_NUM = re.compile(r"\d+(?:\.\d+)*")
+
+
+def _numbers(name: str) -> list[str]:
+    """이름 속 숫자·버전 토큰. 다르면 다른 버전이라 합치기 제안에서 뺀다."""
+    return _NUM.findall(norm_name(name))
 
 
 @router.get("/entities/{entity_id}", response_model=EntityDetailOut)
@@ -172,6 +188,7 @@ async def merge(session: SessionDep, body: MergeIn) -> EntityOut:
     """from 의 별칭(manual 로 표시)·언급을 into 로 옮기고 from 을 지운다."""
     if body.from_id == body.into_id:
         raise HTTPException(400, "cannot merge an entity into itself")
+    await lock_graph(session)  # 워커 INDEX·다른 합치기와 겹치지 않게(트랜잭션 끝까지)
     src = await _get(session, body.from_id)
     dst = await _get(session, body.into_id)
     if src.entity_key and dst.entity_key and src.entity_key != dst.entity_key:
@@ -206,6 +223,9 @@ async def merge(session: SessionDep, body: MergeIn) -> EntityOut:
     await session.execute(update(Entity).where(Entity.id == dst.id).values(**values))
     await refresh_entities(session, [dst.id])
     await session.commit()
+    log.info(
+        "graph merge: %s(%r, key=%s) -> %s(%r)", src.id, src.name, key, dst.id, dst.name
+    )  # 되돌리기용 감사 기록
     return await _entity_out(session, await _get(session, dst.id))
 
 
@@ -215,11 +235,20 @@ async def split_alias(
 ) -> EntityOut:
     """별칭 하나를 새 노드(manual)로 떼어 낸다. 그 별칭을 entities 에 가진 항목의 언급이 따라간다
     (그 항목에 원래 노드의 다른 별칭·entity_key 근거가 남아 있으면 원래 노드 언급도 유지)."""
+    await lock_graph(session)
     ent = await _get(session, entity_id)
     alias = norm_name(body.alias)
     row = await session.get(EntityAlias, alias) if alias else None
     if row is None or row.entity_id != ent.id:
         raise HTTPException(404, "alias does not belong to this entity")
+    if ent.entity_key and alias in key_names(ent.entity_key):
+        # 규칙 1(entity_key 일치)이 별칭보다 먼저라, 떼어도 다음 수집에서 다시 붙는다
+        raise HTTPException(400, "cannot split the entity_key's own name from a keyed entity")
+    clash = await session.scalar(
+        select(Entity.id).where(Entity.norm_name == alias, Entity.id != ent.id)
+    )
+    if clash is not None:
+        raise HTTPException(409, f"another entity ({clash}) already uses this name")
     remaining = set(
         (
             await session.scalars(
@@ -293,4 +322,5 @@ async def split_alias(
             update(Entity).where(Entity.id == new_id).values(name_vector=vectors[0])
         )
     await session.commit()
+    log.info("graph split: alias %r from %s -> new %s", alias, ent.id, new_id)
     return await _entity_out(session, await _get(session, new_id))

@@ -20,11 +20,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ai_radar.config import settings
-from ai_radar.db.models import Enrichment, Item, MetricSnapshot, PipelineEvent
+from ai_radar.db.models import Enrichment, EntityMention, Item, MetricSnapshot, PipelineEvent
 from ai_radar.llm.client import LLMClient
 from ai_radar.pipeline import collectors as collectors_mod
 from ai_radar.pipeline import enrich, graph, ingest
@@ -421,6 +421,27 @@ async def _llm_off(ev: Emitter, pending: int) -> None:
 # ---------------------------------------------------------------- INDEX
 
 
+GRAPH_RETRY_LIMIT = 500
+
+
+async def _missing_mentions(work: AsyncSession, *, exclude: Sequence[int]) -> list[int]:
+    """보강돼 엔티티가 있는데 언급이 하나도 없는 최근 항목."""
+    stmt = (
+        select(Item.id)
+        .join(Enrichment, Enrichment.item_id == Item.id)
+        .where(
+            Item.collected_at >= datetime.now(UTC) - BACKLOG_WINDOW,
+            func.jsonb_array_length(Enrichment.entities) > 0,
+            ~exists().where(EntityMention.item_id == Item.id),
+        )
+        .order_by(Item.id.desc())
+        .limit(GRAPH_RETRY_LIMIT)
+    )
+    if exclude:
+        stmt = stmt.where(Item.id.not_in(list(exclude)))
+    return list((await work.scalars(stmt)).all())
+
+
 async def _index(ev: Emitter, work: AsyncSession, ids: list[int], rep: CycleReport) -> None:
     await ev(Stage.INDEX, "start", data={"total": len(ids)})
     mentions = 0
@@ -430,7 +451,9 @@ async def _index(ev: Emitter, work: AsyncSession, ids: list[int], rep: CycleRepo
         # 지식그래프 언급 기록은 savepoint 안에서: 실패해도 INDEX 결과는 커밋한다
         try:
             async with work.begin_nested():
-                mentions = await graph.record_mentions(work, ids)
+                # 지난 사이클에 그래프 기록이 실패해 빠진 항목도 함께(실패가 영구 누락이 되지 않게)
+                retry = await _missing_mentions(work, exclude=ids)
+                mentions = await graph.record_mentions(work, [*ids, *retry])
         except Exception as exc:
             graph_error = _err(exc)
             log.exception("graph record_mentions failed")

@@ -29,7 +29,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import delete, func, select, tuple_, update
+from sqlalchemy import delete, func, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -91,6 +91,23 @@ class Identity:
 
     def matches(self, n: str) -> bool:
         return bool(n) and n in (self.full_norm, self.short_norm)
+
+
+GRAPH_LOCK_KEY = 7_324_001  # pg_advisory_xact_lock 키: 그래프 쓰기(워커 INDEX·합치기·떼기)를 직렬화
+
+
+async def lock_graph(session: AsyncSession) -> None:
+    """트랜잭션이 끝날 때까지 그래프 쓰기를 다른 트랜잭션과 겹치지 않게 한다.
+
+    합치기가 워커가 막 넣은 언급을 CASCADE 로 지우는 경합을 막는다(READ COMMITTED 스냅샷 문제).
+    """
+    await session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": GRAPH_LOCK_KEY})
+
+
+def key_names(entity_key: str) -> tuple[str, str]:
+    """entity_key(github:owner/repo, hf:org/model) 의 (전체, 짧은) 정규화 이름."""
+    full = entity_key.split(":", 1)[-1]
+    return norm_name(full), norm_name(full.rsplit("/", 1)[-1])
 
 
 def item_identity(item: Item) -> Identity | None:
@@ -200,11 +217,14 @@ class _Resolver:
         eid = self.keys.get(ident.entity_key)
         if eid is None:
             full = ident.full_norm
-            row = (
-                await self.s.execute(
-                    select(Entity.id, Entity.entity_key).where(Entity.norm_name == full)
+            # 사람이 합친 결정이 별칭으로 남아 있을 수 있으니 별칭 주인을 먼저 본다
+            owner = self.alias.get(full)
+            if owner is None:
+                owner = await self.s.scalar(
+                    select(EntityAlias.entity_id).where(EntityAlias.alias_norm == full)
                 )
-            ).first()
+            cond = Entity.id == owner if owner is not None else Entity.norm_name == full
+            row = (await self.s.execute(select(Entity.id, Entity.entity_key).where(cond))).first()
             if row is not None and row[1] is None:
                 eid = row[0]
                 await self.s.execute(
@@ -326,6 +346,7 @@ async def record_mentions(session: AsyncSession, item_ids: Sequence[int]) -> int
     ids = sorted(set(item_ids))
     if not ids:
         return 0
+    await lock_graph(session)
     rows = list(
         await session.execute(
             select(Item, Enrichment.entities)

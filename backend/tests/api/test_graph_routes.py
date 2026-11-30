@@ -267,3 +267,62 @@ async def test_split_alias_that_is_norm_name(client: AsyncClient, db_session: As
     old = await s.get(Entity, gem)
     assert old is not None and old.norm_name == "bard" and old.name == "Bard"
     assert r.json()["aliases"] == ["gemini"]
+
+
+# ---------------------------------------------------------------- 리뷰 수정 재발 방지
+
+
+async def test_manual_merge_survives_later_keyed_item(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """사람이 합친 별칭(openai/whisper → Whisper)을 키 있는 레포 항목이 존중해야 한다."""
+    s = db_session
+    await enriched(s, "post a", ["openai/whisper"])
+    await enriched(s, "post b", ["Whisper"])
+    await index_all(s)
+    src, dst = await eid(s, "openai/whisper"), await eid(s, "whisper")
+    r = await client.post("/api/entities/merge", json={"from_id": src, "into_id": dst})
+    assert r.status_code == 200
+    repo = await enriched(
+        s,
+        "openai/whisper",
+        ["openai/whisper"],
+        source="github",
+        kind="repo",
+        external_id="openai/whisper",
+    )
+    await record_mentions(s, [repo.id])
+    await s.commit()
+    s.expunge_all()
+    keyed = await s.scalar(select(Entity).where(Entity.entity_key == "github:openai/whisper"))
+    assert keyed is not None and keyed.id == dst  # 새 노드로 갈라지지 않고 합친 노드가 승격
+    assert await s.scalar(select(func.count()).select_from(Entity)) == 1
+
+
+async def test_split_rejects_key_own_name_and_name_clash(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    s = db_session
+    repo = await enriched(
+        s,
+        "huggingface/transformers",
+        ["huggingface/transformers", "HF Transformers"],
+        source="github",
+        kind="repo",
+        external_id="huggingface/transformers",
+    )
+    await record_mentions(s, [repo.id])
+    await s.commit()
+    keyed = await s.scalar(select(Entity.id).where(Entity.entity_key.is_not(None)))
+    assert keyed is not None
+    r = await client.post(f"/api/entities/{keyed}/split-alias", json={"alias": "transformers"})
+    assert r.status_code == 400  # 규칙 1 때문에 떼어도 다시 붙는 이름
+
+
+async def test_merge_suggestions_skip_version_pairs(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ai_radar.api.routes import graph as routes
+
+    assert routes._numbers("Llama 3") != routes._numbers("Llama 3.1")
+    assert routes._numbers("GPT-4o") == routes._numbers("gpt4o")

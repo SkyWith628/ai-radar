@@ -359,3 +359,18 @@ async def test_index_reports_mentions(db_session: AsyncSession) -> None:
     rep = CycleReport(run_id="r")
     await _index(ev, s, [item.id], rep)  # type: ignore[arg-type]
     assert ev.calls[-1][2]["mentions"] == 2 and not rep.errors
+
+
+async def test_index_retries_items_missing_mentions(db_session: AsyncSession) -> None:
+    """지난 사이클에 그래프 기록이 빠진(보강됐는데 언급 없는) 항목을 다음 INDEX 가 채운다."""
+    s = db_session
+    missed = await enriched(s, "missed earlier", ["vLLM", "PagedAttention"])
+    await s.commit()
+    rep = CycleReport(run_id="t")
+
+    async def ev(*a: Any, **k: Any) -> None:
+        return None
+
+    await _index(ev, s, [], rep)  # type: ignore[arg-type]
+    got = await mentions(s)
+    assert {item for _, item in got} == {missed.id}
