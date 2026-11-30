@@ -1,0 +1,16 @@
+# web 이미지 빌드 컨텍스트가 레포 루트라서 비밀·무거운 파일을 뺀다(backend 는 자체 컨텍스트)
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.claude
+**/node_modules
+**/dist
+**/out
+**/.venv
+**/__pycache__
+**/*.mp4
+backend
+eval
+docs
+scripts

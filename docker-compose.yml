@@ -53,7 +53,9 @@ services:
       api: { condition: service_healthy } # api 가 마이그레이션을 먼저 돌린다
 
   web:
-    build: ./web
+    build:
+      context: . # 쇼츠 미리보기가 studio/src 를 쓴다(.dockerignore 로 비밀·무거운 파일 제외)
+      dockerfile: web/Dockerfile
     restart: unless-stopped
     logging: *logging
     ports:
