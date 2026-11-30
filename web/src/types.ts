@@ -204,7 +204,8 @@ export type ListTab = 'notable' | 'all' | 'off'
 export type Density = 'comfortable' | 'compact'
 
 // ── 쇼츠(0단계): backend/src/ai_radar/schemas.py 와 1:1. ──
-export type ShortFormat = 'signal3'
+/** signal3: 항목 1~3개 묶음 / signal1: 항목 1개 + 실물 화면(인트로·마무리 없음) */
+export type ShortFormat = 'signal3' | 'signal1'
 
 /** approved → scripted → reviewed → voiced → rendered → ready → published. 뒤로는 언제나, 앞으로는 한 단계씩(조건 불만족 409). */
 export type ShortStatus = 'approved' | 'scripted' | 'reviewed' | 'voiced' | 'rendered' | 'ready' | 'published'
@@ -285,7 +286,12 @@ export interface ShortDetailOut {
 
 export interface ShortCreateIn {
   format?: ShortFormat
-  item_ids: number[] // 1~3개
+  item_ids: number[] // 1~3개 (signal1 은 정확히 1개)
+}
+
+export interface VisualOut {
+  name: string // 서버가 붙인 파일 이름(올린 순서)
+  url: string // /api/shorts/{id}/visuals/{name}
 }
 
 export interface ShortPatchIn {
@@ -334,4 +340,5 @@ export interface RenderProps {
   my_take: string
   voice_url: string | null
   date_label: string
+  visuals: string[] // 실물 화면 이미지 상대 경로(signal1)
 }

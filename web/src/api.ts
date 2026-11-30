@@ -27,6 +27,7 @@ import type {
   SurgeOut,
   TopicId,
   TrendOut,
+  VisualOut,
 } from './types'
 
 const BASE = '/api'
@@ -156,6 +157,14 @@ export const api = {
     return request<ShortOut>(`/shorts/${id}/voice`, { method: 'POST', body: fd })
   },
   shortProps: (id: number, signal?: AbortSignal) => request<RenderProps>(`/shorts/${id}/props`, { signal }),
+  visuals: (id: number, signal?: AbortSignal) => request<VisualOut[]>(`/shorts/${id}/visuals`, { signal }),
+  uploadVisual: (id: number, file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return request<VisualOut[]>(`/shorts/${id}/visuals`, { method: 'POST', body: fd })
+  },
+  deleteVisual: (id: number, name: string) =>
+    request<VisualOut[]>(`/shorts/${id}/visuals/${encodeURIComponent(name)}`, { method: 'DELETE' }),
 }
 
 /** 녹음 파일 주소(<audio src>). 바뀐 파일을 다시 받도록 v 를 붙인다. */

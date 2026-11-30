@@ -33,7 +33,7 @@ import {
   type Draft,
 } from '../studio'
 import { SRC_SHORT, topicOf } from '../topics'
-import type { Beat, RenderProps, ShortDetailOut, ShortOut, ShortSource, ShortStatus } from '../types'
+import type { Beat, RenderProps, ShortDetailOut, ShortOut, ShortSource, ShortStatus, VisualOut } from '../types'
 import { ShortPreview } from './ShortPreview'
 import { CheckList, CopyButton, LengthMeter, Msg, SPanel } from './StudioParts'
 
@@ -113,6 +113,18 @@ export function ShortEditor({ id, onChanged }: Props) {
     setDraft(detail.script ? draftOf(detail.script) : null)
   }
   const [sel, setSel] = useState<number | null>(null)
+  // 실물 화면 목록이 바뀌면 미리보기를 다시 받는다(화면만 바뀌면 updated_at 이 그대로일 수 있다)
+  const [visKey, setVisKey] = useState('')
+  // 올리거나 지우면 서버가 렌더를 무효로 하고 상태를 내릴 수 있다: 상세와 목록을 다시 받는다
+  const visChanged = useCallback(
+    (key: string, mutated: boolean) => {
+      setVisKey(key)
+      if (!mutated) return
+      void load()
+      onChanged()
+    },
+    [load, onChanged],
+  )
 
   if (!detail) {
     return (
@@ -144,7 +156,7 @@ export function ShortEditor({ id, onChanged }: Props) {
         <h1>
           <span className="st-id mono">#{short.id}</span> {short.title ?? script?.title ?? '제목 없음'}
         </h1>
-        <span className="faint">signal3 · 항목 {short.item_ids.length}개 · 갱신 {new Date(short.updated_at).toLocaleString('ko-KR')}</span>
+        <span className="faint">{short.format} · 항목 {short.item_ids.length}개 · 갱신 {new Date(short.updated_at).toLocaleString('ko-KR')}</span>
       </div>
 
       <Stepper status={status} blocking={blocking} busy={busy === 'status'} onMove={move} />
@@ -172,6 +184,7 @@ export function ShortEditor({ id, onChanged }: Props) {
             onReset={() => script && setDraft(draftOf(script))}
           />
           <TakePanel short={short} busy={busy === 'take'} note={notes.take} onSave={(t) => run('take', 'take', '내 생각 저장', () => api.patchShort(id, { my_take: t }), '내 생각을 저장했다')} />
+          {short.format === 'signal1' && <VisualsPanel key={id} id={id} onChanged={visChanged} />}
           <VoicePanel short={short} chars={chars} busy={busy === 'voice'} note={notes.voice} onUpload={(f, d) => run('voice', 'voice', '음성 업로드', () => api.uploadVoice(id, f, d), '음성을 올렸다')} />
         </div>
         <div className="st-side">
@@ -179,7 +192,7 @@ export function ShortEditor({ id, onChanged }: Props) {
             if (sel === null || !draft) return
             setDraft({ ...draft, beats: draft.beats.map((b, i) => (i !== sel ? b : { ...b, source_refs: b.source_refs.includes(ref) ? b.source_refs.filter((r) => r !== ref) : [...b.source_refs, ref] })) })
           }} />
-          <PreviewPanel short={short} scriptVer={script?.version ?? null} />
+          <PreviewPanel short={short} scriptVer={script?.version ?? null} visKey={visKey} />
         </div>
       </div>
 
@@ -609,13 +622,90 @@ function VoicePanel({ short, chars, busy, note, onUpload }: { short: ShortOut; c
   )
 }
 
+// ── 실물 화면(signal1) ──
+
+const MAX_VISUALS = 4
+
+function VisualsPanel({ id, onChanged }: { id: number; onChanged: (key: string, mutated: boolean) => void }) {
+  const fid = useId()
+  const [list, setList] = useState<VisualOut[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<Note | null>(null)
+  const [inputKey, setInputKey] = useState(0)
+  const apply = useCallback(
+    (v: VisualOut[], mutated = false) => {
+      setList(v)
+      onChanged(v.map((x) => x.name).join(','), mutated)
+    },
+    [onChanged],
+  )
+  useEffect(() => {
+    const ac = new AbortController()
+    api.visuals(id, ac.signal).then((v) => apply(v), (e: unknown) => {
+      if (e instanceof DOMException && e.name === 'AbortError') return
+      setMsg({ tone: 'bad', text: errText(e, '실물 화면 불러오기') })
+    })
+    return () => ac.abort()
+  }, [id, apply])
+  const act = async (what: string, fn: () => Promise<VisualOut[]>, ok: string) => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      apply(await fn(), true)
+      setMsg({ tone: 'ok', text: ok })
+    } catch (e) {
+      setMsg({ tone: 'bad', text: errText(e, what) })
+    } finally {
+      setBusy(false)
+      setInputKey((k) => k + 1)
+    }
+  }
+  const n = list?.length ?? 0
+  return (
+    <SPanel id="st-visuals" title="VISUALS · 실물 화면" meta={list ? `${n}/${MAX_VISUALS}` : '불러오는 중'} className="st-visuals">
+      <p className="hint st-hint">
+        레포 화면·데모·벤치마크 표처럼 대본이 말하는 것을 직접 보여 주는 캡처를 올린다(png·jpg·webp, 8MB 이하). 올린 순서대로 장면에 돌려 쓰고, 첫 장은 훅(0.8초 뒤)에도 나온다. 직접 찍은 화면이나 쓸 권리가 있는 이미지만 올린다.
+      </p>
+      <div className="field">
+        <label htmlFor={`${fid}-file`}>이미지 파일</label>
+        <input
+          key={inputKey}
+          id={`${fid}-file`}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          disabled={busy || n >= MAX_VISUALS}
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            if (f) void act('이미지 올리기', () => api.uploadVisual(id, f), '이미지를 올렸다')
+          }}
+        />
+      </div>
+      {list && n === 0 && <p className="warn-t">아직 없다. 없으면 글자와 숫자만으로 장면을 채운다.</p>}
+      {list && n > 0 && (
+        <ul className="visuals">
+          {list.map((v, i) => (
+            <li key={v.name}>
+              <img src={v.url} alt={`실물 화면 ${i + 1}`} loading="lazy" />
+              <span className="num">장면 {i + 1}</span>
+              <button type="button" className="linkbtn" disabled={busy} onClick={() => void act('이미지 지우기', () => api.deleteVisual(id, v.name), '이미지를 지웠다')}>
+                지우기
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Msg m={msg} />
+    </SPanel>
+  )
+}
+
 // ── 미리보기 ──
 
-function PreviewPanel({ short, scriptVer }: { short: ShortOut; scriptVer: number | null }) {
+function PreviewPanel({ short, scriptVer, visKey }: { short: ShortOut; scriptVer: number | null; visKey: string }) {
   const [res, setRes] = useState<{ key: string; props: RenderProps | null; err: string | null } | null>(null)
   const ready = scriptVer !== null && !!short.my_take
   // 대본 버전·내 생각·음성(updated_at)이 바뀔 때만 다시 받는다
-  const key = `${short.id}:${scriptVer}:${short.my_take}:${short.updated_at}`
+  const key = `${short.id}:${scriptVer}:${short.my_take}:${short.updated_at}:${visKey}`
   useEffect(() => {
     if (!ready) return
     const ac = new AbortController()

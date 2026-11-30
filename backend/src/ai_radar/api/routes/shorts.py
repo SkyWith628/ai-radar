@@ -12,6 +12,7 @@
   깨지면 조건이 성립하는 마지막 단계로 내린다. 예) published 에서 my_take 를 지우면 scripted.
 - 산출물이 낡으면 버린다: 대본이나 my_take 가 바뀌면 음성·렌더 포인터를, 음성이 바뀌면 렌더
   포인터를 비운다(파일은 지우지 않는다 — 다음 업로드·렌더가 덮어쓴다).
+  실물 화면(visuals)을 올리거나 지워도 렌더 포인터를 비운다.
 """
 
 import asyncio
@@ -43,11 +44,12 @@ from ai_radar.schemas import (
     ShortPatchIn,
     ShortSource,
     ShortStatus,
+    VisualOut,
 )
 from ai_radar.shorts import media
 from ai_radar.shorts.candidates import find_candidates
 from ai_radar.shorts.checks import edited_checks, full_checks, has_fail, number_results
-from ai_radar.shorts.script import SCRIPT_VERSION, compose_description, generate_script
+from ai_radar.shorts.script import SCRIPT_VERSIONS, compose_description, generate_script
 from ai_radar.shorts.sources import build_source, metrics_of, primary_topic
 from ai_radar.shorts.timing import build_props
 from ai_radar.topics import SourceId
@@ -328,7 +330,9 @@ async def generate(
     if not sources:
         raise HTTPException(status_code=409, detail="다룰 항목이 없습니다.")
     try:
-        script = await generate_script(llm, cfg.shorts_model, sources)
+        script = await generate_script(
+            llm, cfg.shorts_model, sources, cast(ShortFormat, short.format)
+        )
     except anthropic.APIError as exc:
         raise HTTPException(status_code=502, detail=f"LLM 호출 실패: {type(exc).__name__}") from exc
     except (ValidationError, ValueError) as exc:
@@ -343,7 +347,7 @@ async def generate(
         checks,
         edited=False,
         model=cfg.shorts_model,
-        prompt_version=SCRIPT_VERSION,
+        prompt_version=SCRIPT_VERSIONS[cast(ShortFormat, short.format)],
     )
     return await _detail(session, short)
 
@@ -495,12 +499,99 @@ async def get_voice(short_id: int, session: SessionDep, cfg: SettingsDep) -> Fil
     return FileResponse(path, media_type=ctype)
 
 
+# ---------------------------------------------------------------- 실물 화면
+
+
+def _visuals_out(short_id: int, names: list[str]) -> list[VisualOut]:
+    return [VisualOut(name=n, url=f"/api/shorts/{short_id}/visuals/{n}") for n in names]
+
+
+async def _visual_short(session: AsyncSession, short_id: int) -> Short:
+    """실물 화면을 바꿀 수 있는 쇼츠(signal1 만). signal3 의 렌더가 무효가 되지 않게 막는다."""
+    short = await _short(session, short_id)
+    if short.format != "signal1":
+        raise HTTPException(status_code=409, detail="실물 화면은 signal1 형식에서만 씁니다.")
+    return short
+
+
+async def _visuals_changed(session: AsyncSession, short: Short) -> None:
+    short.render_path = None  # 옛 화면으로 만든 렌더는 무효
+    _settle(short, await _latest(session, short.id))
+    await session.commit()
+
+
+@router.get("/{short_id}/visuals", response_model=list[VisualOut])
+async def list_visuals(short_id: int, session: SessionDep, cfg: SettingsDep) -> list[VisualOut]:
+    short = await _short(session, short_id)
+    names = await asyncio.to_thread(media.list_visuals, cfg.shorts_media_dir, short.id)
+    return _visuals_out(short.id, names)
+
+
+@router.post("/{short_id}/visuals", response_model=list[VisualOut], status_code=201)
+async def upload_visual(
+    short_id: int,
+    session: SessionDep,
+    cfg: SettingsDep,
+    file: Annotated[UploadFile, File()],
+) -> list[VisualOut]:
+    """multipart/form-data: file(png·jpg·webp). 형식은 파일 내용으로 확인한다."""
+    short = await _visual_short(session, short_id)
+    data = await file.read(media.MAX_VISUAL_BYTES + 1)
+    if not data:
+        raise HTTPException(status_code=422, detail="이미지 파일(file)이 비었습니다.")
+    if len(data) > media.MAX_VISUAL_BYTES:
+        raise HTTPException(status_code=413, detail="이미지는 8MB 이하만 올릴 수 있습니다.")
+    if media.sniff_image(data) is None:
+        raise HTTPException(
+            status_code=415, detail="지원하지 않는 이미지 형식입니다(png·jpg·webp)."
+        )
+    existing = await asyncio.to_thread(media.list_visuals, cfg.shorts_media_dir, short.id)
+    if len(existing) >= media.MAX_VISUALS:
+        raise HTTPException(
+            status_code=409, detail=f"실물 화면은 {media.MAX_VISUALS}장까지 올릴 수 있습니다."
+        )
+    name = await asyncio.to_thread(media.save_visual, cfg.shorts_media_dir, short.id, data)
+    # 동시에 올라온 요청이 둘 다 위 검사를 지났을 수 있다: 저장 뒤 다시 세어 넘친 것은 되돌린다
+    names = await asyncio.to_thread(media.list_visuals, cfg.shorts_media_dir, short.id)
+    if name in names[media.MAX_VISUALS :]:
+        await asyncio.to_thread(media.delete_visual, cfg.shorts_media_dir, short.id, name)
+        raise HTTPException(
+            status_code=409, detail=f"실물 화면은 {media.MAX_VISUALS}장까지 올릴 수 있습니다."
+        )
+    await _visuals_changed(session, short)
+    return _visuals_out(short.id, names)
+
+
+@router.get("/{short_id}/visuals/{name}")
+async def get_visual(
+    short_id: int, name: str, session: SessionDep, cfg: SettingsDep
+) -> FileResponse:
+    short = await _short(session, short_id)
+    found = await asyncio.to_thread(media.visual_file, cfg.shorts_media_dir, short.id, name)
+    if found is None:
+        raise HTTPException(status_code=404, detail="이미지 파일이 없습니다.")
+    path, ctype = found
+    return FileResponse(path, media_type=ctype, headers={"X-Content-Type-Options": "nosniff"})
+
+
+@router.delete("/{short_id}/visuals/{name}", response_model=list[VisualOut])
+async def delete_visual(
+    short_id: int, name: str, session: SessionDep, cfg: SettingsDep
+) -> list[VisualOut]:
+    short = await _visual_short(session, short_id)
+    if not await asyncio.to_thread(media.delete_visual, cfg.shorts_media_dir, short.id, name):
+        raise HTTPException(status_code=404, detail="이미지 파일이 없습니다.")
+    await _visuals_changed(session, short)
+    names = await asyncio.to_thread(media.list_visuals, cfg.shorts_media_dir, short.id)
+    return _visuals_out(short.id, names)
+
+
 # ---------------------------------------------------------------- 렌더 props
 
 
 @router.get("/{short_id}/props", response_model=RenderProps)
 async def props(
-    short_id: int, session: SessionDep, final: Annotated[bool, Query()] = False
+    short_id: int, session: SessionDep, cfg: SettingsDep, final: Annotated[bool, Query()] = False
 ) -> RenderProps:
     """렌더 입력. 미리보기는 그대로, final=true(렌더 CLI)는 사람 검토를 통과한 대본만 받는다."""
     short = await _short(session, short_id)
@@ -532,7 +623,10 @@ async def props(
     }
     numbers = {i: r.passed for i, r in number_results(script, sources).items()}
     has_voice = bool(short.voice_path)
+    visuals = await asyncio.to_thread(media.list_visuals, cfg.shorts_media_dir, short.id)
     return build_props(
+        format=cast(ShortFormat, short.format),
+        visuals=[v.url for v in _visuals_out(short.id, visuals)],
         short_id=short.id,
         script=script,
         my_take=(short.my_take or "").strip(),

@@ -236,7 +236,7 @@ class Short(Base):
     __tablename__ = "shorts"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    format: Mapped[str] = mapped_column(String(32), default="signal3")  # 0단계는 signal3 하나
+    format: Mapped[str] = mapped_column(String(32), default="signal3")  # signal3 | signal1
     status: Mapped[str] = mapped_column(String(16), default="approved", index=True)
     item_ids: Mapped[list[int]] = mapped_column(JsonB)  # 다루는 항목(순서대로)
     title: Mapped[str | None] = mapped_column(Text)

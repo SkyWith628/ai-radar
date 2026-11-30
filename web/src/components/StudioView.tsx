@@ -4,7 +4,7 @@ import { api } from '../api'
 import type { UrlState } from '../hooks/useUrlState'
 import { SHORT_STATUSES, STATUS_LABEL, errText, isOffline } from '../studio'
 import { SRC_SHORT, topicOf } from '../topics'
-import type { CandidateOut, ShortOut } from '../types'
+import type { CandidateOut, ShortFormat, ShortOut } from '../types'
 import { ShortEditor } from './ShortEditor'
 import { Msg, SPanel } from './StudioParts'
 
@@ -87,7 +87,7 @@ function StudioTitle() {
   return (
     <div className="title-row">
       <h1>쇼츠 스튜디오</h1>
-      <span>오늘의 시그널 3 · 약 45초 · 사람이 검토·녹음·업로드한다</span>
+      <span>시그널 3(묶음 · 약 45초) · 시그널 1(한 건 + 실물 화면 · 약 35초) · 사람이 검토·녹음·업로드한다</span>
     </div>
   )
 }
@@ -97,11 +97,11 @@ function Candidates({ load, onCreated, onRetry }: { load: Load<CandidateOut[]>; 
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ tone: 'bad'; text: string } | null>(null)
   const toggle = (id: number) => setPick((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= MAX_PICK ? p : [...p, id]))
-  const create = async () => {
+  const create = async (format: ShortFormat) => {
     setBusy(true)
     setMsg(null)
     try {
-      const d = await api.createShort({ format: 'signal3', item_ids: pick })
+      const d = await api.createShort({ format, item_ids: pick })
       setPick([])
       onCreated(d.short.id)
     } catch (e) {
@@ -147,8 +147,11 @@ function Candidates({ load, onCreated, onRetry }: { load: Load<CandidateOut[]>; 
         </ul>
       )}
       <div className="st-actions">
-        <button type="button" className="btn pri" disabled={pick.length === 0 || busy} onClick={() => void create()}>
-          {busy ? '만드는 중…' : `쇼츠 만들기${pick.length ? ` (${pick.length})` : ''}`}
+        <button type="button" className="btn pri" disabled={pick.length !== 1 || busy} onClick={() => void create('signal1')} title="항목 하나를 실물 화면과 함께 다룬다(인트로·마무리 없음)">
+          {busy ? '만드는 중…' : '시그널 1 만들기'}
+        </button>
+        <button type="button" className="btn" disabled={pick.length === 0 || busy} onClick={() => void create('signal3')} title="고른 항목을 한 편에 묶는다">
+          {`시그널 3 묶음${pick.length ? ` (${pick.length})` : ''}`}
         </button>
         {pick.length > 0 && <button type="button" className="btn" onClick={() => setPick([])}>선택 해제</button>}
       </div>
