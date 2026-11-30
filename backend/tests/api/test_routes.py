@@ -153,12 +153,16 @@ async def test_sources_and_stats(client: AsyncClient, db_session: AsyncSession) 
         and src["github"]["items_24h"] == 2
         and src["arxiv"]["last_collected_at"] is None
     )
-    app.dependency_overrides[get_settings] = lambda: Settings(anthropic_api_key="k", model_bulk="m")
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        anthropic_api_key="k", model_bulk="m", collect_interval_min=30
+    )
     st = (await client.get("/api/stats")).json()
     assert st == {
         "items_total": 4, "items_24h": 3, "enriched": 3, "pending": 1,
         "failed": 0, "notable_24h": 1, "llm_enabled": True,
         "notable_threshold": 0.7,  # 표본 20건 미만 → 고정 기준선
+        "off_topic": 0, "collect_interval_min": 30,
+        "model_bulk": "m", "prompt_version": "enrich-v2",
     }  # fmt: skip
 
 
@@ -261,3 +265,25 @@ async def test_event_stream_generator() -> None:
 
     out = [f async for f in event_stream(fetch, disc, 0, poll_seconds=0.0)]
     assert len(out) <= 2  # retry 프레임 + 1회 폴링 후 연결 종료로 끝남
+
+
+async def test_items_hide_off_topic_by_default(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await seed(db_session)
+    before = (await client.get("/api/items")).json()
+    target = before["items"][0]["id"]
+    enr = await db_session.get(Enrichment, target)
+    assert enr is not None
+    enr.off_topic = True
+    enr.labels = []
+    await db_session.commit()
+
+    hidden = (await client.get("/api/items")).json()
+    assert target not in {i["id"] for i in hidden["items"]}
+    assert hidden["total"] == before["total"] - 1
+    only = (await client.get("/api/items", params={"only_off_topic": "true"})).json()
+    assert [i["id"] for i in only["items"]] == [target]
+    shown = (await client.get("/api/items", params={"include_off_topic": "true"})).json()
+    got = {i["id"]: i for i in shown["items"]}
+    assert got[target]["off_topic"] is True and got[target]["labels"] == []

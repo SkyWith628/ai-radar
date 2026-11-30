@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_radar.db.models import Enrichment, Feedback, Item
 from ai_radar.llm.client import LLMClient
-from ai_radar.llm.prompts.enrich_v1 import PROMPT_VERSION, SYSTEM, EnrichOutput
+from ai_radar.llm.prompts.enrich_v2 import PROMPT_VERSION, SYSTEM, EnrichOutput
 from ai_radar.pipeline.enrich import (
     EnrichmentRejected,
     base_prompt_version,
@@ -91,7 +91,7 @@ def test_clean_output_filters_and_clamps() -> None:
         )
     )
     assert out.summary_ko == ["하나.", "둘.", "셋.", "넷."]
-    assert out.labels == ["AGENT", "RAG", "CV"]
+    assert out.labels == ["AGENT", "RAG"]  # v2: 최대 2개
     assert out.entities[:2] == ["A", "B c"]
     assert len(out.entities) == 8
     assert (out.novelty, out.substance, out.relevance) == (1.0, 0.0, 0.5)
@@ -201,3 +201,30 @@ async def test_feedback_shifts_score(db_session: AsyncSession) -> None:
     assert enr is not None
     assert enr.score < base_score
     assert base_score - enr.score <= 0.1 + 1e-9
+
+
+# ---------------------------------------------------------------- v2: 주제 밖(off_topic)
+
+
+def test_clean_output_off_topic_allows_no_labels() -> None:
+    out = clean_output(good_output(labels=["POLICY"], off_topic=True))
+    assert out.off_topic and out.labels == []  # 주제 밖이면 라벨을 남기지 않는다
+    with pytest.raises(EnrichmentRejected):
+        clean_output(good_output(labels=[], off_topic=False))
+
+
+async def test_off_topic_is_stored_capped_and_kept_out_of_graph(db_session: AsyncSession) -> None:
+    from ai_radar.db.models import EntityMention
+    from ai_radar.pipeline.enrich import OFF_TOPIC_SCORE_CAP
+    from ai_radar.pipeline.graph import record_mentions
+
+    item = await add_item(db_session, make_item())
+    llm = FakeLLM(
+        good_output(labels=[], off_topic=True, novelty=1.0, substance=1.0, entities=["Acme Pay"])
+    )
+    enr = await enrich_item(db_session, item, llm)
+    await db_session.commit()
+    assert enr is not None and enr.off_topic and enr.labels == []
+    assert enr.score <= OFF_TOPIC_SCORE_CAP
+    assert await record_mentions(db_session, [item.id]) == 0
+    assert (await db_session.scalars(select(EntityMention))).all() == []

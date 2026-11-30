@@ -6,6 +6,7 @@ from typing import Any
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     JSON,
+    Boolean,
     DateTime,
     Float,
     ForeignKey,
@@ -14,6 +15,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -97,6 +99,8 @@ class Enrichment(Base):
     substance: Mapped[float] = mapped_column(Float)
     relevance: Mapped[float] = mapped_column(Float)
     score: Mapped[float] = mapped_column(Float, index=True)
+    # AI·ML 기술과 무관(프롬프트 v2 판단). 목록·추이·그래프에서 뺀다. labels 는 [].
+    off_topic: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     model: Mapped[str] = mapped_column(String(128))
     prompt_version: Mapped[str] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

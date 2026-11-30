@@ -20,7 +20,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ai_radar.config import settings
 from ai_radar.db.models import Enrichment, Feedback, Item
 from ai_radar.llm.client import LLMClient
-from ai_radar.llm.prompts.enrich_v1 import PROMPT_VERSION, SYSTEM, EnrichOutput, build_user
+from ai_radar.llm.prompts.enrich_v2 import (
+    MAX_LABELS,
+    PROMPT_VERSION,
+    SYSTEM,
+    EnrichOutput,
+    build_user,
+)
 from ai_radar.pipeline.score import (
     blend_relevance,
     clamp01,
@@ -34,7 +40,7 @@ log = logging.getLogger(__name__)
 
 MAX_SUMMARY_SENTENCES: Final = 4
 MAX_SENTENCE_CHARS: Final = 300
-MAX_LABELS: Final = 3
+OFF_TOPIC_SCORE_CAP: Final = 0.15  # 주제 밖 항목이 '주목'이나 목록 위로 오지 않게
 MAX_ENTITIES: Final = 8
 MAX_ENTITY_CHARS: Final = 120
 FEEDBACK_WINDOW: Final = timedelta(days=30)
@@ -77,8 +83,8 @@ def clean_output(out: EnrichOutput) -> EnrichOutput:
         label = raw.strip().upper()
         if label in TOPICS and label not in labels:
             labels.append(label)
-    labels = labels[:MAX_LABELS]
-    if not labels:
+    labels = [] if out.off_topic else labels[:MAX_LABELS]
+    if not labels and not out.off_topic:
         raise EnrichmentRejected(f"no valid labels in {out.labels[:5]!r}")
 
     entities: list[str] = []
@@ -98,6 +104,7 @@ def clean_output(out: EnrichOutput) -> EnrichOutput:
         novelty=clamp01(out.novelty),
         substance=clamp01(out.substance),
         relevance=clamp01(out.relevance),
+        off_topic=out.off_topic,
     )
 
 
@@ -174,6 +181,8 @@ async def enrich_item(session: AsyncSession, item: Item, llm: LLMClient) -> Enri
     # DB 오류는 항목 단위 실패가 아니라서(트랜잭션도 깨진다) 잡지 않고 호출자에게 올린다.
     bias = await load_feedback_bias(session)
     score = feedback_adjust(overall(out.novelty, out.substance, relevance), out.labels, bias)
+    if out.off_topic:
+        score = min(score, OFF_TOPIC_SCORE_CAP)
 
     enrichment = existing or Enrichment(item_id=item.id)
     enrichment.summary_ko = out.summary_ko
@@ -183,6 +192,7 @@ async def enrich_item(session: AsyncSession, item: Item, llm: LLMClient) -> Enri
     enrichment.substance = out.substance
     enrichment.relevance = relevance
     enrichment.score = score
+    enrichment.off_topic = out.off_topic
     enrichment.model = settings.model_bulk
     enrichment.prompt_version = version
     if existing is None:

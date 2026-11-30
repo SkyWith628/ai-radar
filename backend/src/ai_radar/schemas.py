@@ -3,7 +3,7 @@
 엔드포인트 (모두 /api 아래):
   GET  /health                          -> {"status": "ok"}
   GET  /stages                          -> list[str]
-  GET  /items?topic=&source=&q=&limit=50&offset=0&since_hours=  -> ItemPage  (클러스터 대표 항목, 점수순)
+  GET  /items?topic=&source=&q=&limit=50&offset=0&since_hours=&include_off_topic=false&only_off_topic=false  -> ItemPage  (클러스터 대표 항목, 점수순, 주제 밖 항목은 기본 제외)
   GET  /items/{id}                      -> ItemOut (같은 클러스터 링크 포함)
   GET  /surges?limit=12                 -> list[SurgeOut]   (24시간 증가량 순)
   GET  /trends?days=14                  -> TrendOut
@@ -61,6 +61,7 @@ class ItemOut(BaseModel):
     cluster_id: int | None
     links: list[LinkOut]  # 같은 클러스터의 다른 항목
     status: str
+    off_topic: bool  # AI·ML 기술과 무관하다고 판단된 항목(labels 는 [])
 
 
 class ItemPage(BaseModel):
@@ -97,7 +98,12 @@ class StatsOut(BaseModel):
     failed: int
     notable_24h: int  # overall >= notable_threshold
     notable_threshold: float  # 최근 7일 점수 상위 15% 경계(표본 20건 미만이면 0.7)
+    off_topic: int  # 주제 밖으로 판단된 항목 수(목록·그래프에서 제외)
     llm_enabled: bool
+    # 상태 바용 런타임 정보
+    collect_interval_min: int
+    model_bulk: str
+    prompt_version: str
 
 
 class FeedbackIn(BaseModel):

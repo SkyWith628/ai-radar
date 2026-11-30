@@ -349,17 +349,21 @@ async def record_mentions(session: AsyncSession, item_ids: Sequence[int]) -> int
     await lock_graph(session)
     rows = list(
         await session.execute(
-            select(Item, Enrichment.entities)
+            select(Item, Enrichment.entities, Enrichment.off_topic)
             .join(Enrichment, Enrichment.item_id == Item.id)
             .where(Item.id.in_(ids))
         )
     )
     if not rows:
         return 0
+    # 주제 밖 항목은 엔티티가 없는 것으로 본다(이미 있던 언급은 아래 stale 정리에서 빠진다)
+    pairs: list[tuple[Item, list[object]]] = [
+        (item, [] if off else list(ents or [])) for item, ents, off in rows
+    ]
 
     norms: set[str] = set()
     keys: set[str] = set()
-    for item, ents in rows:
+    for item, ents in pairs:
         norms.update(n for n, _ in surface_forms(ents or []))
         ident = item_identity(item)
         if ident is not None:
@@ -369,7 +373,7 @@ async def record_mentions(session: AsyncSession, item_ids: Sequence[int]) -> int
 
     resolved: dict[int, set[int]] = {}
     item_by_id: dict[int, Item] = {}
-    for item, ents in rows:
+    for item, ents in pairs:
         item_by_id[item.id] = item
         resolved[item.id] = await resolve_item(r, item, ents or [])
 

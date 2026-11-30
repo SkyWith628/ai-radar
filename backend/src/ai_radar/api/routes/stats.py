@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 
 from ai_radar.api.deps import SessionDep, SettingsDep
 from ai_radar.db.models import Enrichment, Item
+from ai_radar.llm.prompts.enrich_v2 import PROMPT_VERSION
 from ai_radar.pipeline.score import (
     NOTABLE_PERCENTILE,
     NOTABLE_WINDOW_DAYS,
@@ -76,6 +77,9 @@ async def stats(
         .join(Item, Item.id == Enrichment.item_id)
         .where(Item.collected_at >= since, Enrichment.score >= threshold)
     )
+    off_topic = await session.scalar(
+        select(func.count()).select_from(Enrichment).where(Enrichment.off_topic.is_(True))
+    )
     return StatsOut(
         items_total=row[0],
         items_24h=row[1],
@@ -84,5 +88,9 @@ async def stats(
         failed=row[2],
         notable_24h=notable or 0,
         notable_threshold=threshold,
+        off_topic=off_topic or 0,
         llm_enabled=cfg.llm_enabled,
+        collect_interval_min=cfg.collect_interval_min,
+        model_bulk=cfg.model_bulk if cfg.llm_enabled else "",
+        prompt_version=PROMPT_VERSION,
     )

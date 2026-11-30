@@ -47,6 +47,7 @@ def to_item_out(item: Item, enr: Enrichment | None, links: list[LinkOut]) -> Ite
         collected_at=item.collected_at,
         summary_ko=list(enr.summary_ko) if enr else [],
         labels=cast(list[TopicId], list(enr.labels)) if enr else [],
+        off_topic=bool(enr.off_topic) if enr else False,
         entities=list(enr.entities) if enr else [],
         score=score,
         metrics=_metrics(item.metrics),

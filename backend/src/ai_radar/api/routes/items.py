@@ -23,6 +23,8 @@ async def list_items(
     since_hours: Annotated[float | None, Query(gt=0)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    include_off_topic: bool = False,
+    only_off_topic: bool = False,
 ) -> ItemPage:
     sibling = aliased(Item)
     # 클러스터당 대표 1건: lead_item_id, 없으면 가장 작은 id. 클러스터 없는 항목은 자기 자신.
@@ -35,6 +37,10 @@ async def list_items(
         and_(Cluster.id.is_not(None), Cluster.lead_item_id.is_(None), Item.id == first_in_cluster),
     )
     conds = [is_rep]
+    if only_off_topic:
+        conds.append(Enrichment.off_topic.is_(True))
+    elif not include_off_topic:
+        conds.append(or_(Enrichment.off_topic.is_(None), Enrichment.off_topic.is_(False)))
     if topic:
         conds.append(cast(Enrichment.labels, JSONB).contains([topic]))
     if source:
