@@ -309,6 +309,55 @@ async def test_build_graph_from_db(db_session: AsyncSession) -> None:
     assert [(e.count) for e in out.edges] == [3]  # Alpha–Gamma 는 count 1 < 2
 
 
+def test_bucket_days_local_dates() -> None:
+    now = datetime(2026, 12, 1, 3, 0, tzinfo=UTC)  # KST 12-01 12:00
+    kst = 540
+    times = [
+        datetime(2026, 11, 30, 14, 59, tzinfo=UTC),  # KST 11-30 23:59
+        datetime(2026, 11, 30, 15, 0, tzinfo=UTC),  # KST 12-01 00:00
+        datetime(2026, 12, 1, 2, 0, tzinfo=UTC),  # KST 12-01 11:00
+        datetime(2026, 11, 20, 0, 0, tzinfo=UTC),  # 범위 밖
+    ]
+    out = graph_query.bucket_days(times, now=now, days=3, tz_offset_min=kst)
+    assert [(d.isoformat(), n) for d, n in out] == [
+        ("2026-11-29", 0),
+        ("2026-11-30", 1),
+        ("2026-12-01", 2),
+    ]
+    # 같은 시각이라도 UTC 로 보면 날짜가 달라진다
+    utc = graph_query.bucket_days(times, now=now, days=2, tz_offset_min=0)
+    assert [n for _, n in utc] == [2, 1]
+
+
+async def test_build_graph_window_uses_published_time(db_session: AsyncSession) -> None:
+    s = db_session
+    old = NOW - timedelta(days=3)
+    for i in range(2):
+        await enriched(s, f"old{i}", ["Alpha", "Beta"], published_at=old)
+    await enriched(s, "new0", ["Alpha", "Gamma"], published_at=NOW - timedelta(hours=1))
+    ids = list((await s.scalars(select(Item.id))).all())
+    await record_mentions(s, ids)
+    await s.commit()
+
+    kw: dict[str, Any] = {"now": NOW, "days": 7, "min_count": 1, "min_npmi": -1}
+    whole = await graph_query.build_graph(s, **kw)
+    assert {n.name for n in whole.nodes} == {"Alpha", "Beta", "Gamma"}
+
+    # 3일 전 하루만: 방금 수집했어도 올라온 시각으로 자른다
+    day = await graph_query.build_graph(
+        s, since=old - timedelta(hours=12), until=old + timedelta(hours=12), **kw
+    )
+    assert {n.name: n.mentions for n in day.nodes} == {"Alpha": 2, "Beta": 2}
+    assert day.total_entities == 2 and [e.count for e in day.edges] == [2]
+
+    recent = await graph_query.build_graph(s, since=NOW - timedelta(days=1), **kw)
+    assert {n.name for n in recent.nodes} == {"Alpha", "Gamma"}
+
+    rows = await graph_query.timeline(s, now=NOW, days=5, tz_offset_min=0)
+    assert len(rows) == 5 and sum(n for _, n in rows) == 3
+    assert dict(rows)[old.date()] == 2
+
+
 # ---------------------------------------------------------------- orchestrator INDEX
 
 

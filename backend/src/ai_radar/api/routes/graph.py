@@ -33,6 +33,8 @@ from ai_radar.schemas import (
     MergeSuggestionOut,
     NeighborOut,
     SplitAliasIn,
+    TimelineDay,
+    TimelineOut,
 )
 from ai_radar.topics import TopicId
 
@@ -91,7 +93,12 @@ async def graph(
     min_count: Annotated[int, Query(ge=1)] = 2,
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
     center: int | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
 ) -> GraphOut:
+    since, until = _utc(since), _utc(until)
+    if since is not None and until is not None and since >= until:
+        raise HTTPException(400, "since must be before until")
     return await graph_query.build_graph(
         session,
         now=datetime.now(UTC),
@@ -102,6 +109,29 @@ async def graph(
         min_count=min_count,
         limit=limit,
         center=center,
+        since=since,
+        until=until,
+    )
+
+
+def _utc(t: datetime | None) -> datetime | None:
+    """시간대 없는 값은 UTC 로 본다."""
+    if t is None:
+        return None
+    return t.replace(tzinfo=UTC) if t.tzinfo is None else t.astimezone(UTC)
+
+
+@router.get("/graph/timeline", response_model=TimelineOut)
+async def graph_timeline(
+    session: SessionDep,
+    days: Annotated[int, Query(ge=1, le=90)] = 7,
+    tz_offset_min: Annotated[int, Query(ge=-720, le=840)] = 0,
+) -> TimelineOut:
+    rows = await graph_query.timeline(
+        session, now=datetime.now(UTC), days=days, tz_offset_min=tz_offset_min
+    )
+    return TimelineOut(
+        days=[TimelineDay(day=d, items=n) for d, n in rows], tz_offset_min=tz_offset_min
     )
 
 
