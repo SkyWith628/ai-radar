@@ -17,6 +17,8 @@
   GET  /graph?days=7&topic=&kind=&min_npmi=0.1&min_count=2&limit=200&center=  -> GraphOut
        노드 = 기간 안에 언급된 엔티티(언급 수 상위 limit, center 가 있으면 그 노드와 이웃 우선)
        연결선 = 같은 사건(cluster, 없으면 item)에 함께 나온 쌍. weight = NPMI(시간 가중), count = 함께 나온 사건 수
+       since·until(ISO 시각)을 주면 수집 시각 대신 글이 올라온 시각 기준 [since, until) 구간만 쓴다(타임바)
+  GET  /graph/timeline?days=7&tz_offset_min=0 -> TimelineOut  (올라온 날짜별 글 수, 오늘 포함 days 칸)
   GET  /entities/{id}?days=30           -> EntityDetailOut
   GET  /entities/merge-suggestions?limit=20 -> list[MergeSuggestionOut]   (이름 임베딩 유사도 ≥ 0.92, 자동 병합 안 함)
   POST /entities/merge                  -> EntityOut  body: MergeIn   (from 의 별칭·언급을 into 로 옮기고 from 삭제)
@@ -40,7 +42,7 @@
   DELETE /shorts/{id}/visuals/{name}    -> list[VisualOut]
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -193,6 +195,16 @@ class GraphOut(BaseModel):
     edges: list[GraphEdge]
     days: int
     total_entities: int  # 필터 전 기간 안 엔티티 수
+
+
+class TimelineDay(BaseModel):
+    day: date  # 현지 날짜(tz_offset_min 기준)
+    items: int  # 그날 올라온 글 중 엔티티가 언급된 글 수
+
+
+class TimelineOut(BaseModel):
+    days: list[TimelineDay]  # 오래된 날부터, 오늘 포함. 빈 날은 items = 0
+    tz_offset_min: int
 
 
 class EntityOut(BaseModel):

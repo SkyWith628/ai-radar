@@ -25,6 +25,7 @@ import type {
   StageEventOut,
   StatsOut,
   SurgeOut,
+  TimelineOut,
   TopicId,
   TrendOut,
   VisualOut,
@@ -112,6 +113,9 @@ export interface GraphQuery {
   min_count?: number // 기본 2
   limit?: number // 기본 200
   center?: number | null
+  /** 타임바 구간(ISO 시각). 주면 글이 올라온 시각 기준 [since, until) 만 쓴다 */
+  since?: string | null
+  until?: string | null
 }
 
 export const api = {
@@ -130,6 +134,8 @@ export const api = {
   ask: (body: AskIn, signal?: AbortSignal) =>
     request<AskOut>('/ask', { method: 'POST', body: JSON.stringify(body), signal }),
   graph: (q: GraphQuery = {}, signal?: AbortSignal) => request<GraphOut>(`/graph${qs({ ...q })}`, { signal }),
+  graphTimeline: (days: number, tzOffsetMin: number, signal?: AbortSignal) =>
+    request<TimelineOut>(`/graph/timeline${qs({ days, tz_offset_min: tzOffsetMin })}`, { signal }),
   entity: (id: number, days = 30, signal?: AbortSignal) =>
     request<EntityDetailOut>(`/entities/${id}${qs({ days })}`, { signal }),
   mergeSuggestions: (limit = 20, signal?: AbortSignal) =>

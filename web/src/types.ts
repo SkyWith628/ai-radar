@@ -155,6 +155,16 @@ export interface GraphOut {
   total_entities: number // 필터 전 기간 안 엔티티 수
 }
 
+export interface TimelineDay {
+  day: string // 현지 날짜 YYYY-MM-DD
+  items: number // 그날 올라온 글 중 엔티티가 언급된 글 수
+}
+
+export interface TimelineOut {
+  days: TimelineDay[] // 오래된 날부터, 오늘 포함
+  tz_offset_min: number
+}
+
 export interface EntityOut {
   id: number
   name: string
