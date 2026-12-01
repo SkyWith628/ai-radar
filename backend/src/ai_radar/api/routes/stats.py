@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 
 from ai_radar.api.deps import SessionDep, SettingsDep
 from ai_radar.db.models import Enrichment, Item
-from ai_radar.llm.prompts.enrich_v2 import PROMPT_VERSION
+from ai_radar.llm.prompts.enrich_v3 import PROMPT_VERSION
 from ai_radar.pipeline.score import (
     NOTABLE_PERCENTILE,
     NOTABLE_WINDOW_DAYS,

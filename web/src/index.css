@@ -208,6 +208,36 @@ button:focus-visible, input:focus-visible, a:focus-visible, select:focus-visible
 .cls-tp .pale { top: 0; background: color-mix(in srgb, var(--c) 30%, transparent); }
 .cls-tp .bright { top: 5px; background: var(--c); }
 .cls-note { font-size: 11px; color: var(--faint); }
+/* LLM 근거 모드(프롬프트 v3) */
+.cls-head .seg { display: inline-flex; border: 1px solid var(--ctrl); border-radius: 4px; overflow: hidden; }
+.cls-head .seg button { border: 0; border-radius: 0; padding: 3px 10px; font-size: 12px; }
+.cls-head .seg button[aria-pressed="true"] { background: var(--seg-on); color: var(--strong); }
+.cls-head .seg button + button { border-left: 1px solid var(--ctrl); }
+.ev { padding: 1px 3px; border-radius: 3px; transition: background-color .3s ease, box-shadow .3s ease; }
+.ev.cur { color: var(--strong); background: color-mix(in srgb, var(--c) 24%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 80%, transparent); }
+.ev.read { background: color-mix(in srgb, var(--c) 11%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--c) 60%, transparent); }
+.ev sup { font-family: var(--mono); font-size: 9.5px; color: var(--c); margin-left: 2px; vertical-align: 5px; }
+.cls-evside { flex: 0 1 360px; min-width: 240px; display: flex; flex-direction: column; gap: 8px; }
+.ev-grp { display: flex; flex-direction: column; gap: 6px; transition: opacity .2s ease; }
+.ev-grp.dimmed { opacity: .45; }
+.ev-grp-h { display: flex; align-items: center; gap: 8px; width: 100%; padding: 2px 0; border: 0; background: transparent; font-size: 12px; color: var(--body); text-align: left; }
+.ev-grp-h[aria-pressed="true"] { color: var(--strong); }
+.ev-grp-h .code, .ev-rej-row .code { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; color: var(--c); }
+.ev-grp-h .role { font-size: 11px; padding: 0 5px; border-radius: 3px; border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); color: var(--c); }
+.ev-card { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 9px; border: 1px solid var(--line-in); border-radius: var(--radius); background: var(--foot-bg); transition: border-color .3s ease, opacity .3s ease, background-color .3s ease; }
+.ev-card.pending { opacity: .38; }
+.ev-card.lit { border-color: color-mix(in srgb, var(--c) 75%, transparent); background: color-mix(in srgb, var(--c) 6%, var(--foot-bg)); }
+.ev-card .r1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.ev-card .n { font-family: var(--mono); font-size: 10.5px; color: var(--c); }
+.ev-card .phrase { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; color: var(--strong); }
+.ev-card .at { font-family: var(--mono); font-size: 11px; color: var(--faint); }
+.ev-card .quote { margin: 0; padding: 2px 0 2px 8px; border-left: 2px solid color-mix(in srgb, var(--c) 60%, transparent); font-family: var(--mono); font-size: 11.5px; line-height: 1.55; color: var(--body); overflow-wrap: anywhere; }
+.ev-card .why { font-size: 12.5px; color: var(--sec); }
+.ev-rej { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--line); transition: opacity .3s ease; }
+.ev-rej.pending { opacity: .35; }
+.ev-rej-row { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.ev-rej-row .code { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--c) 60%, transparent); }
+.vchip.pending { opacity: .3; }
 .cls-topics .cls-note { margin-top: 6px; }
 .cls-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); opacity: .35; transition: opacity .4s ease; }
 .cls-verdict.done { opacity: 1; }
@@ -535,7 +565,7 @@ tr.pick:hover td { background: rgba(79, 209, 224, 0.04); color: var(--strong); }
   .cls { min-height: 0; }
   .cls-body { padding: 14px; gap: 16px; }
   .cls-doc { flex-basis: 100%; }
-  .cls-topics { flex: 1 1 100%; min-width: 0; }
+  .cls-topics, .cls-evside { flex: 1 1 100%; min-width: 0; }
   .cls-tp { padding: 9px 8px; }
   .btn { height: 36px; }
   .cls-ent { min-height: 36px; padding: 4px 10px; }

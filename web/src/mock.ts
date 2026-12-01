@@ -145,6 +145,8 @@ export const MOCK_ITEMS: ItemOut[] = RAW.map((r, k) => {
     links,
     status: 'indexed',
     off_topic: false,
+    evidence: [],
+    rejected: [],
   }
 })
 

@@ -64,6 +64,21 @@ class LinkOut(BaseModel):
     url: str
 
 
+class Evidence(BaseModel):
+    """분류 근거(프롬프트 v3). 서버가 원문·요약과 대조한 것만 온다."""
+
+    topic: TopicId
+    line: int  # summary_ko 의 몇 번째 문장(0부터)
+    phrase: str  # 그 문장 안에 그대로 있는 구절
+    quote: str  # 입력 원문에 그대로 있는 인용(원문 언어 그대로)
+    why: str  # 그 주제 기준에 맞는 이유(한국어 한 줄)
+
+
+class RejectedTopic(BaseModel):
+    topic: TopicId
+    why: str
+
+
 class ItemOut(BaseModel):
     id: int
     source: SourceId
@@ -81,6 +96,8 @@ class ItemOut(BaseModel):
     links: list[LinkOut]  # 같은 클러스터의 다른 항목
     status: str
     off_topic: bool  # AI·ML 기술과 무관하다고 판단된 항목(labels 는 [])
+    evidence: list[Evidence] = []  # 분류 근거. v2 이하로 보강된 항목은 []
+    rejected: list[RejectedTopic] = []  # 헷갈렸지만 고르지 않은 주제
 
 
 class ItemPage(BaseModel):

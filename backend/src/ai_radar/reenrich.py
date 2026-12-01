@@ -17,7 +17,7 @@ from sqlalchemy import select
 from ai_radar.db.models import Enrichment, Item
 from ai_radar.db.session import SessionLocal
 from ai_radar.llm.client import LLMClient
-from ai_radar.llm.prompts.enrich_v2 import PROMPT_VERSION
+from ai_radar.llm.prompts.enrich_v3 import PROMPT_VERSION
 from ai_radar.pipeline import enrich, graph
 from ai_radar.pipeline.index import index_items
 

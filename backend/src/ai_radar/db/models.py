@@ -17,6 +17,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -101,6 +102,14 @@ class Enrichment(Base):
     score: Mapped[float] = mapped_column(Float, index=True)
     # AI·ML 기술과 무관(프롬프트 v2 판단). 목록·추이·그래프에서 뺀다. labels 는 [].
     off_topic: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # 분류 근거(프롬프트 v3). 원문 대조를 통과한 것만 저장한다. v2 이하 보강은 [].
+    # evidence: [{topic, line, phrase, quote, why}] / rejected: [{topic, why}]
+    evidence: Mapped[list[dict[str, object]]] = mapped_column(
+        JsonB, default=list, server_default=text("'[]'")
+    )
+    rejected: Mapped[list[dict[str, str]]] = mapped_column(
+        JsonB, default=list, server_default=text("'[]'")
+    )
     model: Mapped[str] = mapped_column(String(128))
     prompt_version: Mapped[str] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

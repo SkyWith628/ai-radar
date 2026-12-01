@@ -20,6 +20,20 @@ export interface LinkOut {
   url: string
 }
 
+/** 분류 근거(프롬프트 v3). 서버가 원문·요약과 대조한 것만 온다. */
+export interface Evidence {
+  topic: TopicId
+  line: number // summary_ko 의 몇 번째 문장(0부터)
+  phrase: string // 그 문장 안에 그대로 있는 구절
+  quote: string // 입력 원문 인용(원문 언어 그대로)
+  why: string
+}
+
+export interface RejectedTopic {
+  topic: TopicId
+  why: string
+}
+
 export interface ItemOut {
   id: number
   source: SourceId
@@ -37,6 +51,8 @@ export interface ItemOut {
   links: LinkOut[] // 같은 클러스터의 다른 항목
   status: string
   off_topic: boolean // AI·ML 기술과 무관(API 가 기본으로 목록에서 뺀다)
+  evidence: Evidence[] // 분류 근거. v2 이하로 보강된 항목은 []
+  rejected: RejectedTopic[] // 헷갈렸지만 고르지 않은 주제
 }
 
 export interface ItemPage {

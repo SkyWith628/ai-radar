@@ -4,11 +4,12 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, cast
 
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_radar.db.models import Enrichment, Item
-from ai_radar.schemas import ItemOut, LinkOut, Score
+from ai_radar.schemas import Evidence, ItemOut, LinkOut, RejectedTopic, Score
 from ai_radar.topics import ItemKind, SourceId, TopicId
 
 
@@ -24,6 +25,17 @@ def _metrics(raw: dict[str, Any] | None) -> dict[str, float]:
         for k, v in (raw or {}).items()
         if isinstance(v, int | float) and not isinstance(v, bool)
     }
+
+
+def _valid[M: BaseModel](model: type[M], rows: object) -> list[M]:
+    """저장된 JSON 목록에서 계약에 맞는 것만(예전 형식·손상 행은 조용히 뺀다)."""
+    out: list[M] = []
+    for row in rows if isinstance(rows, list) else []:
+        try:
+            out.append(model.model_validate(row))
+        except ValidationError:
+            continue
+    return out
 
 
 def to_item_out(item: Item, enr: Enrichment | None, links: list[LinkOut]) -> ItemOut:
@@ -54,6 +66,8 @@ def to_item_out(item: Item, enr: Enrichment | None, links: list[LinkOut]) -> Ite
         cluster_id=item.cluster_id,
         links=links,
         status=item.status,
+        evidence=_valid(Evidence, enr.evidence) if enr else [],
+        rejected=_valid(RejectedTopic, enr.rejected) if enr else [],
     )
 
 

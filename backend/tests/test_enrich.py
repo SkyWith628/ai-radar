@@ -8,10 +8,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_radar.db.models import Enrichment, Feedback, Item
 from ai_radar.llm.client import LLMClient
-from ai_radar.llm.prompts.enrich_v2 import PROMPT_VERSION, SYSTEM, EnrichOutput
+from ai_radar.llm.prompts.enrich_v3 import (
+    PROMPT_VERSION,
+    SYSTEM,
+    EnrichOutput,
+    EvidenceOut,
+    RejectedOut,
+)
 from ai_radar.pipeline.enrich import (
     EnrichmentRejected,
     base_prompt_version,
+    clean_evidence,
     clean_output,
     enrich_item,
     stored_prompt_version,
@@ -228,3 +235,90 @@ async def test_off_topic_is_stored_capped_and_kept_out_of_graph(db_session: Asyn
     assert enr.score <= OFF_TOPIC_SCORE_CAP
     assert await record_mentions(db_session, [item.id]) == 0
     assert (await db_session.scalars(select(EntityMention))).all() == []
+
+
+# --- 분류 근거(v3) ------------------------------------------------------------
+
+SOURCE = (
+    "title: acme/agentkit\nbody:\nAgentkit is a framework for tool-calling agents. It speaks MCP."
+)
+
+
+def ev(**kw: Any) -> EvidenceOut:
+    base: dict[str, Any] = {
+        "topic": "AGENT",
+        "line": 0,
+        "phrase": "에이전트 프레임워크",
+        "quote": "Agentkit is a framework for tool-calling agents.",
+        "why": "도구를 부르는 에이전트 시스템이 핵심",
+    }
+    base.update(kw)
+    return EvidenceOut(**base)
+
+
+def test_clean_evidence_keeps_verified_and_drops_rest() -> None:
+    out = clean_output(
+        good_output(
+            evidence=[
+                ev(),  # 통과
+                ev(
+                    topic="tool", line=1, phrase="MCP", quote="It   speaks MCP."
+                ),  # 공백·대소문자 정규화
+                ev(topic="RAG"),  # 고른 라벨이 아님
+                ev(quote="Agentkit is the best framework ever."),  # 원문에 없음
+                ev(quote="agents"),  # 너무 짧음
+                ev(phrase="없는 구절"),  # 요약 어디에도 없음
+            ],
+            rejected=[
+                RejectedOut(topic="RAG", why="검색이 핵심이 아님"),
+                RejectedOut(topic="RAG", why="중복"),
+                RejectedOut(topic="AGENT", why="고른 라벨"),
+                RejectedOut(topic="BOGUS", why="없는 주제"),
+            ],
+        )
+    )
+    evidence, rejected = clean_evidence(out, SOURCE)
+    assert [(e["topic"], e["line"]) for e in evidence] == [("AGENT", 0), ("TOOL", 1)]
+    assert evidence[1]["quote"] == "It speaks MCP."
+    assert rejected == [{"topic": "RAG", "why": "검색이 핵심이 아님"}]
+
+
+def test_clean_evidence_relocates_phrase_and_caps_per_label() -> None:
+    out = clean_output(
+        good_output(
+            evidence=[
+                ev(line=0, phrase="MCP 도구 호출"),  # 실제로는 1번 문장
+                ev(line=7, phrase="에이전트 프레임워크"),  # 범위 밖 line
+                ev(),  # 라벨당 최대 2개라 버림
+            ]
+        )
+    )
+    evidence, _ = clean_evidence(out, SOURCE)
+    assert [(e["line"], e["phrase"]) for e in evidence] == [
+        (1, "MCP 도구 호출"),
+        (0, "에이전트 프레임워크"),
+    ]
+
+
+def test_off_topic_has_no_evidence() -> None:
+    out = clean_output(good_output(labels=[], off_topic=True, evidence=[ev()]))
+    assert clean_evidence(out, SOURCE) == ([], [])
+
+
+async def test_evidence_is_stored(db_session: AsyncSession) -> None:
+    item = await add_item(db_session, make_item())
+    llm = FakeLLM(good_output(evidence=[ev()], rejected=[RejectedOut(topic="RAG", why="아님")]))
+    enr = await enrich_item(db_session, item, llm)
+    assert enr is not None
+    assert enr.evidence == [
+        {
+            "topic": "AGENT",
+            "line": 0,
+            "phrase": "에이전트 프레임워크",
+            "quote": "Agentkit is a framework for tool-calling agents.",
+            "why": "도구를 부르는 에이전트 시스템이 핵심",
+        }
+    ]
+    assert enr.rejected == [{"topic": "RAG", "why": "아님"}]
+    assert base_prompt_version(enr.prompt_version) == "enrich-v3"
+    assert "분류 근거 (v3)" in llm.calls[0]["system"]

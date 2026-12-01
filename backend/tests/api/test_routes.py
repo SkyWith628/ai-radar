@@ -162,7 +162,7 @@ async def test_sources_and_stats(client: AsyncClient, db_session: AsyncSession) 
         "failed": 0, "notable_24h": 1, "llm_enabled": True,
         "notable_threshold": 0.7,  # 표본 20건 미만 → 고정 기준선
         "off_topic": 0, "collect_interval_min": 30,
-        "model_bulk": "m", "prompt_version": "enrich-v2",
+        "model_bulk": "m", "prompt_version": "enrich-v3",
     }  # fmt: skip
 
 
@@ -287,3 +287,39 @@ async def test_items_hide_off_topic_by_default(
     shown = (await client.get("/api/items", params={"include_off_topic": "true"})).json()
     got = {i["id"]: i for i in shown["items"]}
     assert got[target]["off_topic"] is True and got[target]["labels"] == []
+
+
+def test_item_out_passes_only_valid_evidence() -> None:
+    from ai_radar.api.queries import to_item_out
+    from ai_radar.db.models import Enrichment, Item
+
+    item = Item(
+        id=1,
+        source="github",
+        kind="repo",
+        title="t",
+        url="https://x",
+        collected_at=datetime.now(UTC),
+        metrics={},
+        status="enriched",
+    )
+    good = {"topic": "AGENT", "line": 0, "phrase": "p", "quote": "quote text", "why": "w"}
+    enr = Enrichment(
+        item_id=1,
+        summary_ko=["p"],
+        labels=["AGENT"],
+        entities=[],
+        novelty=0.5,
+        substance=0.5,
+        relevance=0.5,
+        score=0.5,
+        off_topic=False,
+        model="m",
+        prompt_version="enrich-v3@x",
+        evidence=[good, {"topic": "NOPE", "line": 0}, "garbage"],
+        rejected=[{"topic": "RAG", "why": "아님"}],
+    )
+    out = to_item_out(item, enr, [])
+    assert [e.model_dump() for e in out.evidence] == [good]
+    assert out.rejected[0].topic == "RAG"
+    assert to_item_out(item, None, []).evidence == []

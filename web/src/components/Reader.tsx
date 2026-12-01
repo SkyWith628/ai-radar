@@ -3,7 +3,7 @@ import type { Votes } from '../hooks/useReader'
 import type { Segment } from '../highlight'
 import { KIND_LABEL, TOPICS, isPending, itemTime, srcName, topicOf } from '../topics'
 import { relTime } from '../time'
-import type { ItemOut, TopicId } from '../types'
+import type { Evidence, ItemOut, TopicId } from '../types'
 
 interface Wire {
   d: string
@@ -37,12 +37,45 @@ interface Props {
 
 const cssVar = (c: string): CSSProperties => ({ ['--c' as string]: c })
 
+type EvState = 'read' | 'cur' | 'next'
+
+/** 한 줄에서 LLM 근거 구절을 감싼다(번호 = cur.evidence 순서 + 1). 겹치면 앞의 것이 이긴다. */
+function evidenceLine(text: string, i: number, evidence: Evidence[], st: EvState, focus: TopicId | null) {
+  if (st === 'next') return [<span key="t">{text}</span>]
+  const hits: { start: number; end: number; no: number; e: Evidence }[] = []
+  evidence.forEach((e, k) => {
+    if (e.line !== i || (focus && focus !== e.topic)) return
+    const start = text.indexOf(e.phrase)
+    const end = start + e.phrase.length
+    if (start < 0 || hits.some((h) => start < h.end && end > h.start)) return
+    hits.push({ start, end, no: k + 1, e })
+  })
+  hits.sort((a, b) => a.start - b.start)
+  const out = []
+  let at = 0
+  for (const h of hits) {
+    if (h.start > at) out.push(<span key={`t${at}`}>{text.slice(at, h.start)}</span>)
+    out.push(
+      <span key={`e${h.no}`} className={`ev ${st}`} data-wire={st === 'cur' ? `ev:${h.no}` : undefined} data-tp={h.e.topic} style={cssVar(topicOf(h.e.topic).color)}>
+        {text.slice(h.start, h.end)}
+        <sup>{h.no}</sup>
+      </span>,
+    )
+    at = h.end
+  }
+  if (at < text.length) out.push(<span key={`t${at}`}>{text.slice(at)}</span>)
+  return out
+}
+
 /** CLASSIFY · 분류 근거: 한 줄씩 읽기 + 주제 목록 + 근거 단어 → 주제 연결선 + LLM 판정 */
 export function Reader(p: Props) {
   const { cur, line, segs, focus } = p
   const rootRef = useRef<HTMLElement>(null)
   const [wires, setWires] = useState<Wire[]>([])
   const [shown, setShown] = useState(true)
+  const [keywords, setKeywords] = useState(false) // 근거가 있는 글도 예전 키워드 방식으로 보기
+  const hasEvidence = !!cur && cur.evidence.length > 0
+  const llm = hasEvidence && !keywords
 
   useLayoutEffect(() => {
     let fade = 0
@@ -52,9 +85,12 @@ export function Reader(p: Props) {
       const box = root.getBoundingClientRect()
       const out: Wire[] = []
       root.querySelectorAll<HTMLElement>('[data-wire]').forEach((w) => {
-        const tp = w.dataset.wire as TopicId
+        // data-wire = 키워드 모드 "<TopicId>" → 주제 행, LLM 모드 "ev:<번호>" → 근거 카드
+        const wire = w.dataset.wire ?? ''
+        const isEv = wire.startsWith('ev:')
+        const tp = (isEv ? w.dataset.tp : wire) as TopicId
         if (focus && tp !== focus) return
-        const row = root.querySelector<HTMLElement>(`[data-topic="${tp}"]`)
+        const row = root.querySelector<HTMLElement>(isEv ? `[data-ev-card="${wire.slice(3)}"]` : `[data-topic="${tp}"]`)
         if (!row) return
         const a = w.getBoundingClientRect()
         const b = row.getBoundingClientRect()
@@ -81,7 +117,7 @@ export function Reader(p: Props) {
       window.removeEventListener('resize', onResize)
       ro?.disconnect()
     }
-  }, [line, p.docKey, focus, segs, p.reducedMotion])
+  }, [line, p.docKey, focus, segs, p.reducedMotion, llm])
 
   const docTot = Object.values(p.docVotes).reduce((a, b) => a + (b ?? 0), 0) || 1
   const allTot = Object.values(p.totals).reduce((a, b) => a + b, 0) || 1
@@ -96,6 +132,12 @@ export function Reader(p: Props) {
         <h2 className="ph">CLASSIFY · 분류 근거</h2>
         <span className="cls-live"><i style={{ background: p.playing || p.live ? 'var(--ok)' : 'var(--faint)' }} />{status}</span>
         <div className="cls-btns">
+          {hasEvidence && (
+            <span className="seg" role="group" aria-label="근거 보기 방식">
+              <button type="button" aria-pressed={!keywords} onClick={() => setKeywords(false)}>LLM 근거</button>
+              <button type="button" aria-pressed={keywords} onClick={() => setKeywords(true)}>키워드</button>
+            </span>
+          )}
           <button type="button" className="btn" aria-pressed={!p.playing} onClick={p.onToggle}>{p.playing ? '일시정지' : '재생'}</button>
           <button type="button" className="btn" onClick={p.onStep} disabled={!cur}>한 줄 진행</button>
         </div>
@@ -129,7 +171,7 @@ export function Reader(p: Props) {
                   const st = i < line || idle ? 'read' : i === line ? 'cur' : 'next'
                   return (
                     <p key={i} className={`cls-ln ${st}`}>
-                      {s.map((g, j) =>
+                      {llm && cur ? evidenceLine(p.lines[i] ?? '', i, cur.evidence, st, focus) : s.map((g, j) =>
                         g.kind === 'text' ? <span key={j}>{g.text}</span>
                         : g.kind === 'entity' ? <span key={j} className="hw-ent">{g.text}</span>
                         : st === 'next' || (focus && focus !== g.topic) ? <span key={j}>{g.text}</span>
@@ -140,9 +182,18 @@ export function Reader(p: Props) {
                 })}
               </div>
               <div className="cls-legend">
-                <span>색 밑줄 = 그 단어가 가리키는 주제</span>
-                <span>점선 밑줄 = 엔티티</span>
-                <span>선 = 지금 읽는 줄의 근거 단어 → 주제</span>
+                {llm ? (
+                  <>
+                    <span>테두리 + 번호 = LLM이 판정 근거로 고른 구절</span>
+                    <span>선 = 지금 읽는 줄의 근거 → 근거 카드</span>
+                  </>
+                ) : (
+                  <>
+                    <span>색 밑줄 = 그 단어가 가리키는 주제</span>
+                    <span>점선 밑줄 = 엔티티</span>
+                    <span>선 = 지금 읽는 줄의 근거 단어 → 주제</span>
+                  </>
+                )}
               </div>
             </>
           ) : (
@@ -150,6 +201,9 @@ export function Reader(p: Props) {
           )}
         </div>
 
+        {llm && cur ? (
+          <EvidenceSide item={cur} line={line} done={done || idle} focus={focus} onFocus={p.onFocus} />
+        ) : (
         <div className="cls-topics">
           <div className="cls-th"><span>주제</span><span>{focus ? <button type="button" className="linkbtn" onClick={() => p.onFocus(null)}>필터 해제</button> : '누적'}</span></div>
           {TOPICS.map((t) => (
@@ -175,24 +229,34 @@ export function Reader(p: Props) {
           ))}
           <div className="cls-note">흐린 막대 = 지금까지 전체 비율 · 밝은 막대 = 지금 글의 근거</div>
         </div>
+        )}
       </div>
 
       <div className={`cls-verdict ${done ? 'done' : ''}`}>
-        <span className="k">근거 분포</span>
-        <span className="mixbar" aria-hidden="true">
-          {TOPICS.filter((t) => p.docVotes[t.id]).map((t) => (
-            <span key={t.id} style={{ width: `${((p.docVotes[t.id] ?? 0) / docTot) * 100}%`, background: t.color }} />
-          ))}
-        </span>
-        <span className="k" style={{ marginLeft: 8 }}>LLM 판정</span>
+        {!llm && (
+          <>
+            <span className="k">근거 분포</span>
+            <span className="mixbar" aria-hidden="true">
+              {TOPICS.filter((t) => p.docVotes[t.id]).map((t) => (
+                <span key={t.id} style={{ width: `${((p.docVotes[t.id] ?? 0) / docTot) * 100}%`, background: t.color }} />
+              ))}
+            </span>
+          </>
+        )}
+        <span className="k" style={llm ? undefined : { marginLeft: 8 }}>LLM 판정</span>
         {cur && cur.labels.length > 0 ? (
-          cur.labels.map((l, i) => (
-            <span key={l} className="vchip" style={cssVar(topicOf(l).color)}>{i === 0 ? '주 주제 ' : '보조 '}{l}</span>
-          ))
+          cur.labels.map((l, i) => {
+            const seen = !llm || done || idle || cur.evidence.some((e) => e.topic === l && e.line <= line)
+            return (
+              <span key={l} className={`vchip ${seen ? '' : 'pending'}`} style={cssVar(topicOf(l).color)}>{i === 0 ? '주 주제 ' : '보조 '}{l}</span>
+            )
+          })
         ) : (
           <span className="vchip none">{cur?.off_topic ? '주제 밖' : '판정 대기'}</span>
         )}
-        <span className="cls-note">근거 단어는 설명용이고, 분류는 글 전체를 읽고 정한다</span>
+        <span className="cls-note">
+          {llm ? '칩은 그 주제의 근거가 나오면 채워진다 · 인용은 서버가 원문과 대조한 것만' : hasEvidence ? '키워드 하이라이트는 설명용이고, 판정 근거는 LLM 근거 보기에 있다' : '근거 단어는 설명용이고, 분류는 글 전체를 읽고 정한다'}
+        </span>
       </div>
 
       <div className="cls-wires" aria-hidden="true">
@@ -207,5 +271,60 @@ export function Reader(p: Props) {
         </svg>
       </div>
     </section>
+  )
+}
+
+/** LLM 근거 카드(라벨별) + 고르지 않은 주제. 카드 번호는 본문 구절의 번호와 같다. */
+function EvidenceSide({ item, line, done, focus, onFocus }: { item: ItemOut; line: number; done: boolean; focus: TopicId | null; onFocus: (t: TopicId | null) => void }) {
+  const state = (e: Evidence) => (done || e.line < line ? 'read' : e.line === line ? 'lit' : 'pending')
+  const card = (e: Evidence) => {
+    const no = item.evidence.indexOf(e) + 1
+    return (
+      <div key={no} className={`ev-card ${state(e)}`} data-ev-card={no} style={cssVar(topicOf(e.topic).color)}>
+        <div className="r1">
+          <span className="n">{no}</span>
+          <span className="phrase">{e.phrase}</span>
+          <span className="at">{e.line + 1}줄</span>
+        </div>
+        <p className="quote">{e.quote}</p>
+        {e.why && <div className="why">{e.why}</div>}
+      </div>
+    )
+  }
+  return (
+    <div className="cls-evside">
+      <div className="cls-th">
+        <span>판정 근거</span>
+        <span>{focus ? <button type="button" className="linkbtn" onClick={() => onFocus(null)}>필터 해제</button> : `${item.evidence.length}개 인용`}</span>
+      </div>
+      {item.labels.map((l, k) => {
+        const t = topicOf(l)
+        const evs = item.evidence.filter((e) => e.topic === l)
+        return (
+          <div key={l} className={`ev-grp ${focus && focus !== l ? 'dimmed' : ''}`} style={cssVar(t.color)}>
+            <button type="button" className="ev-grp-h" aria-pressed={focus === l} title={`${t.name} 근거만 보기`} onClick={() => onFocus(focus === l ? null : l)}>
+              <span className="code">{l}</span>
+              {t.name}
+              <span className="role">{k === 0 ? '주 주제' : '보조'}</span>
+            </button>
+            {evs.length > 0 ? evs.map(card) : <div className="cls-note">이 주제의 근거 인용이 원문 대조를 통과하지 못했다</div>}
+          </div>
+        )
+      })}
+      {item.rejected.length > 0 && (
+        <div className={`ev-rej ${done ? '' : 'pending'}`}>
+          <div className="cls-th">
+            <span>고르지 않은 주제</span>
+            <span>{done ? '' : '다 읽으면 열림'}</span>
+          </div>
+          {item.rejected.map((r) => (
+            <div key={r.topic} className="ev-rej-row" style={cssVar(topicOf(r.topic).color)}>
+              <span className="code">{r.topic}</span>
+              <span>{done ? r.why : '…'}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

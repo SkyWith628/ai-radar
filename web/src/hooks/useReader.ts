@@ -47,7 +47,9 @@ export function useReader(pool: ItemOut[], playing: boolean, speed: number) {
       for (const [k, n] of Object.entries(v) as [TopicId, number][]) next[k] += n
       return next
     })
-    const top = (Object.entries(v).sort((a, b) => b[1] - a[1])[0]?.[0] as TopicId | undefined) ?? cur.labels[0] ?? null
+    // 근거(v3)가 있으면 LLM 판정을, 없으면 키워드 집계 1위를 기록한다
+    const kwTop = Object.entries(v).sort((a, b) => b[1] - a[1])[0]?.[0] as TopicId | undefined
+    const top = cur.evidence.length ? (cur.labels[0] ?? null) : (kwTop ?? cur.labels[0] ?? null)
     setRows((r) =>
       [{ key: `${seq}-${cur.id}`, itemId: cur.id, title: cur.title, topic: top, score: cur.score?.overall ?? null, at: itemTime(cur) }, ...r].slice(0, 40),
     )
