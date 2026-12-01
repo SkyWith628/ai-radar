@@ -13,10 +13,15 @@
 - 산출물이 낡으면 버린다: 대본이나 my_take 가 바뀌면 음성·렌더 포인터를, 음성이 바뀌면 렌더
   포인터를 비운다(파일은 지우지 않는다 — 다음 업로드·렌더가 덮어쓴다).
   실물 화면(visuals)을 올리거나 지워도 렌더 포인터를 비운다.
+- published_at: published 로 처음 들어갈 때 찍는다(_sync_published). 고치느라 뒤로 갔다가 같은
+  영상으로 다시 게시해도 유지하고(조회수는 영상에 이어 쌓이므로), published_url 이 바뀌면 비운다.
+  조회수는 published 일 때만 받고, 계산에는 checked_at >= published_at 인 기록만 쓴다.
+  형식 비교는 GET /shorts/compare.
 """
 
 import asyncio
 import math
+from datetime import UTC, datetime
 from typing import Annotated, Final, cast, get_args
 
 import anthropic
@@ -28,11 +33,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ai_radar.api.deps import LLMDep, SessionDep, SettingsDep
 from ai_radar.config import Settings
-from ai_radar.db.models import Enrichment, Item, Short, ShortScript
+from ai_radar.db.models import Enrichment, Item, Short, ShortScript, ShortViewSnapshot
 from ai_radar.schemas import (
     Beat,
     CandidateOut,
     Check,
+    CompareFormat,
+    CompareOut,
+    CompareRow,
     RenderItem,
     RenderProps,
     ScriptIn,
@@ -44,9 +52,12 @@ from ai_radar.schemas import (
     ShortPatchIn,
     ShortSource,
     ShortStatus,
+    ViewsIn,
+    ViewSnapshotOut,
     VisualOut,
 )
 from ai_radar.shorts import media
+from ai_radar.shorts import views as view_stats
 from ai_radar.shorts.candidates import find_candidates
 from ai_radar.shorts.checks import edited_checks, full_checks, has_fail, number_results
 from ai_radar.shorts.script import SCRIPT_VERSIONS, compose_description, generate_script
@@ -122,6 +133,7 @@ def _short_out(s: Short) -> ShortOut:
         voice_duration_s=s.voice_duration_s,
         render_path=s.render_path,
         published_url=s.published_url,
+        published_at=s.published_at,
         ai_disclosed=s.ai_disclosed,
         created_at=s.created_at,
         updated_at=s.updated_at,
@@ -203,6 +215,12 @@ def _back_to_scripted(short: Short) -> None:
     if short.status == "approved" or STATUSES.index(cast(ShortStatus, short.status)) >= REVIEWED_AT:
         short.status = "scripted"
     _drop_voice(short)
+    _sync_published(short)
+
+
+def _sync_published(short: Short) -> None:
+    if short.status == "published" and short.published_at is None:
+        short.published_at = datetime.now(UTC)
 
 
 def _drop_voice(short: Short) -> None:
@@ -225,7 +243,8 @@ def _settle(short: Short, script: ShortScript | None, *, disclosure_ok: bool = T
         )
         if missing:
             short.status = STATUSES[i - 1]
-            return
+            break
+    _sync_published(short)
 
 
 async def _detail(session: AsyncSession, short: Short) -> ShortDetailOut:
@@ -289,6 +308,62 @@ async def candidates(
     session: SessionDep, limit: Annotated[int, Query(ge=1, le=30)] = 5
 ) -> list[CandidateOut]:
     return await find_candidates(session, limit)
+
+
+@router.get("/compare", response_model=CompareOut)
+async def compare(session: SessionDep) -> CompareOut:
+    """게시한 쇼츠를 게시 후 같은 나이(1·2·7일)의 조회수로 형식끼리 비교한다."""
+    shorts = list(
+        await session.scalars(
+            select(Short)
+            .where(Short.status == "published", Short.published_at.is_not(None))
+            .order_by(Short.published_at.desc())
+        )
+    )
+    snaps: dict[int, list[ShortViewSnapshot]] = {}
+    if shorts:
+        rows = await session.scalars(
+            select(ShortViewSnapshot)
+            .where(ShortViewSnapshot.short_id.in_([s.id for s in shorts]))
+            .order_by(ShortViewSnapshot.checked_at)
+        )
+        pub = {s.id: s.published_at for s in shorts}
+        for r in rows:
+            base = pub[r.short_id]
+            if base is not None and r.checked_at >= base:  # 옛 영상(주소 바뀌기 전) 기록 제외
+                snaps.setdefault(r.short_id, []).append(r)
+    now = datetime.now(UTC)
+    out_rows: list[CompareRow] = []
+    for s in shorts:
+        assert s.published_at is not None
+        mine = snaps.get(s.id, [])
+        out_rows.append(
+            CompareRow(
+                short_id=s.id,
+                format=cast(ShortFormat, s.format),
+                title=s.title,
+                published_url=s.published_url,
+                published_at=s.published_at,
+                age_days=round(view_stats.age_days(s.published_at, now), 2),
+                latest_views=mine[-1].views if mine else None,
+                views_at=view_stats.views_at(
+                    s.published_at, [view_stats.Snap(r.views, r.checked_at) for r in mine]
+                ),
+            )
+        )
+    formats: list[CompareFormat] = []
+    counts: dict[str, int] = {}
+    for fmt in get_args(ShortFormat):
+        mine_rows = [r for r in out_rows if r.format == fmt]
+        counts[fmt] = len(mine_rows)
+        formats.append(
+            CompareFormat(
+                format=fmt,
+                count=len(mine_rows),
+                median_at=view_stats.medians([r.views_at for r in mine_rows]),
+            )
+        )
+    return CompareOut(rows=out_rows, formats=formats, note=view_stats.compare_note(counts))
 
 
 @router.get("", response_model=list[ShortOut])
@@ -420,6 +495,8 @@ async def patch_short(short_id: int, body: ShortPatchIn, session: SessionDep) ->
                 raise HTTPException(status_code=409, detail=" ".join(missing))
         short.status = target
 
+    if published_url != short.published_url:
+        short.published_at = None  # 다른 영상: 다음 게시 때 새로 찍는다
     take_changed = my_take != short.my_take
     disclosure_changed = ai_disclosed != short.ai_disclosed
     entered_ready = target == "ready" and "status" in sent
@@ -635,3 +712,53 @@ async def props(
         voice_duration_s=short.voice_duration_s if has_voice else None,
         voice_url=f"/api/shorts/{short.id}/voice" if has_voice else None,
     )
+
+
+# ---------------------------------------------------------------- 조회수
+
+
+async def _views_out(session: AsyncSession, short: Short) -> list[ViewSnapshotOut]:
+    rows = await session.scalars(
+        select(ShortViewSnapshot)
+        .where(ShortViewSnapshot.short_id == short.id)
+        .order_by(ShortViewSnapshot.checked_at)
+    )
+    base = short.published_at
+    if base is None:
+        return []
+    return [
+        ViewSnapshotOut(
+            views=r.views,
+            likes=r.likes,
+            checked_at=r.checked_at,
+            age_days=round(view_stats.age_days(base, r.checked_at), 2),
+        )
+        for r in rows
+        if r.checked_at >= base
+    ]
+
+
+@router.get("/{short_id}/views", response_model=list[ViewSnapshotOut])
+async def list_views(short_id: int, session: SessionDep) -> list[ViewSnapshotOut]:
+    return await _views_out(session, await _short(session, short_id))
+
+
+@router.post("/{short_id}/views", response_model=list[ViewSnapshotOut], status_code=201)
+async def add_views(short_id: int, body: ViewsIn, session: SessionDep) -> list[ViewSnapshotOut]:
+    """YouTube Studio 에서 본 누적 조회수를 적는다. 게시(published)한 쇼츠만."""
+    short = await _short(session, short_id)
+    if short.status != "published" or short.published_at is None:
+        raise HTTPException(status_code=409, detail="게시(published)한 쇼츠만 조회수를 적습니다.")
+    now = datetime.now(UTC)
+    at = body.checked_at or now
+    if at.tzinfo is None:
+        raise HTTPException(status_code=422, detail="checked_at 에 시간대를 붙여야 합니다.")
+    if at < short.published_at or at > now:
+        raise HTTPException(
+            status_code=422, detail="checked_at 은 게시 시각과 지금 사이여야 합니다."
+        )
+    session.add(
+        ShortViewSnapshot(short_id=short.id, views=body.views, likes=body.likes, checked_at=at)
+    )
+    await session.commit()
+    return await _views_out(session, short)

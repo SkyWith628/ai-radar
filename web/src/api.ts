@@ -1,6 +1,9 @@
 // /api 타입 클라이언트. 엔드포인트 목록은 backend/src/ai_radar/schemas.py 문서 문자열과 같다.
 import type {
   AskIn,
+  CompareOut,
+  ViewSnapshotOut,
+  ViewsIn,
   CandidateOut,
   RenderProps,
   ScriptIn,
@@ -162,6 +165,10 @@ export const api = {
     if (durationS !== null) fd.append('duration_s', durationS.toFixed(3))
     return request<ShortOut>(`/shorts/${id}/voice`, { method: 'POST', body: fd })
   },
+  shortCompare: (signal?: AbortSignal) => request<CompareOut>('/shorts/compare', { signal }),
+  shortViews: (id: number, signal?: AbortSignal) => request<ViewSnapshotOut[]>(`/shorts/${id}/views`, { signal }),
+  addShortViews: (id: number, body: ViewsIn) =>
+    request<ViewSnapshotOut[]>(`/shorts/${id}/views`, { method: 'POST', body: JSON.stringify(body) }),
   shortProps: (id: number, signal?: AbortSignal) => request<RenderProps>(`/shorts/${id}/props`, { signal }),
   visuals: (id: number, signal?: AbortSignal) => request<VisualOut[]>(`/shorts/${id}/visuals`, { signal }),
   uploadVisual: (id: number, file: File) => {

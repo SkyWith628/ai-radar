@@ -101,7 +101,7 @@ MAX_VISUALS: Final = 4
 
 IMAGE_TYPES: Final[dict[str, str]] = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 IMAGE_EXT_TYPES: Final[dict[str, str]] = {v: k for k, v in IMAGE_TYPES.items()}
-_VISUAL_NAME = re.compile(r"^[0-9]{1,24}\.(png|jpg|webp)$")
+VISUAL_NAME = re.compile(r"^[0-9]{1,24}\.(png|jpg|webp)$")
 
 
 def sniff_image(data: bytes) -> str | None:
@@ -124,7 +124,7 @@ def list_visuals(media_dir: str, short_id: int) -> list[str]:
     if not folder.is_dir():
         return []
     return sorted(
-        (p.name for p in folder.iterdir() if p.is_file() and _VISUAL_NAME.fullmatch(p.name)),
+        (p.name for p in folder.iterdir() if p.is_file() and VISUAL_NAME.fullmatch(p.name)),
         key=lambda n: int(n.split(".", 1)[0]),
     )
 
@@ -145,7 +145,7 @@ def save_visual(media_dir: str, short_id: int, data: bytes) -> str:
 
 def visual_file(media_dir: str, short_id: int, name: str) -> tuple[Path, str] | None:
     """저장된 이미지 (경로, Content-Type). 이름이 규칙 밖이거나 없으면 None."""
-    if not _VISUAL_NAME.fullmatch(name):
+    if not VISUAL_NAME.fullmatch(name):
         return None
     path = _visual_dir(media_dir, short_id) / name
     if not path.is_file():

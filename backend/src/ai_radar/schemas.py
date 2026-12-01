@@ -40,6 +40,9 @@
   POST  /shorts/{id}/visuals            -> list[VisualOut]  multipart file(png·jpg·webp, 8MB, 최대 4장)
   GET   /shorts/{id}/visuals/{name}     -> image 파일
   DELETE /shorts/{id}/visuals/{name}    -> list[VisualOut]
+  GET   /shorts/{id}/views              -> list[ViewSnapshotOut]  (조회수 기록, 오래된 순)
+  POST  /shorts/{id}/views              -> list[ViewSnapshotOut]  body: ViewsIn (published 만, 아니면 409)
+  GET   /shorts/compare                 -> CompareOut  (게시한 쇼츠의 게시 후 N일 조회수, 형식별 중앙값)
 """
 
 from datetime import date, datetime
@@ -302,6 +305,7 @@ class ShortOut(BaseModel):
     voice_duration_s: float | None
     render_path: str | None
     published_url: str | None
+    published_at: datetime | None  # 처음 게시한 시각(조회수 비교 기준, 주소가 바뀌면 다시 찍는다)
     ai_disclosed: bool
     created_at: datetime
     updated_at: datetime
@@ -338,6 +342,42 @@ class ShortPatchIn(BaseModel):
     # 화면이 <a href> 로 그리므로 http(s) 만 받는다(javascript: 등 차단)
     published_url: str | None = Field(default=None, max_length=500, pattern=r"^https?://\S+$")
     ai_disclosed: bool | None = None
+
+
+class ViewsIn(BaseModel):
+    views: int = Field(ge=0, le=2_000_000_000)
+    likes: int | None = Field(default=None, ge=0, le=2_000_000_000)
+    checked_at: datetime | None = None  # 비우면 지금. 지난 기록을 나중에 적을 때만 쓴다
+
+
+class ViewSnapshotOut(BaseModel):
+    views: int
+    likes: int | None
+    checked_at: datetime
+    age_days: float  # 게시 후 경과 일수
+
+
+class CompareRow(BaseModel):
+    short_id: int
+    format: ShortFormat
+    title: str | None
+    published_url: str | None
+    published_at: datetime
+    age_days: float  # 지금 기준 게시 후 경과 일수
+    latest_views: int | None
+    views_at: dict[str, int | None]  # "d1"·"d2"·"d7" → 그 날짜 ±창 안 기록 중 가장 가까운 값
+
+
+class CompareFormat(BaseModel):
+    format: ShortFormat
+    count: int  # 게시한 편 수
+    median_at: dict[str, float | None]  # "d1"·"d2"·"d7" 중앙값(기록 있는 편만)
+
+
+class CompareOut(BaseModel):
+    rows: list[CompareRow]
+    formats: list[CompareFormat]
+    note: str  # 해석 주의(표본 수 등)
 
 
 class CandidateOut(BaseModel):

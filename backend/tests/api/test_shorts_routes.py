@@ -761,3 +761,95 @@ async def test_visuals_validation_storage_and_stale_render(
     assert (await up(PNG)).status_code == 201
     await db_session.refresh(row)
     assert row.render_path is None and row.status == "voiced"
+
+
+# ---------------------------------------------------------------- 조회수 비교
+
+
+async def test_published_at_and_views(
+    client: AsyncClient, db_session: AsyncSession, llm: FakeLLM, media_dir: Path
+) -> None:
+    await seed(db_session)
+    sid = (await _create(client, [1, 2]))["short"]["id"]
+    # 게시 전에는 조회수를 받지 않는다
+    r = await client.post(f"/api/shorts/{sid}/views", json={"views": 10})
+    assert r.status_code == 409
+    await _to_published(client, sid)
+    short = (await client.get(f"/api/shorts/{sid}")).json()["short"]
+    assert short["published_at"] is not None
+
+    r = await client.post(f"/api/shorts/{sid}/views", json={"views": -1})
+    assert r.status_code == 422
+    future = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    r = await client.post(f"/api/shorts/{sid}/views", json={"views": 5, "checked_at": future})
+    assert r.status_code == 422
+    r = await client.post(f"/api/shorts/{sid}/views", json={"views": 120, "likes": 4})
+    assert r.status_code == 201, r.text
+    assert [v["views"] for v in r.json()] == [120]
+    assert (await client.get(f"/api/shorts/{sid}/views")).json()[0]["likes"] == 4
+
+    # 고치느라 뒤로 갔다가 같은 영상으로 다시 게시하면 게시 시각을 유지한다
+    first = short["published_at"]
+    r = (await _patch(client, sid, status="ready")).json()
+    assert r["published_at"] == first
+    assert (await client.post(f"/api/shorts/{sid}/views", json={"views": 130})).status_code == 409
+    r = (await _patch(client, sid, status="published")).json()
+    assert r["published_at"] == first
+    # 주소가 바뀌면 다른 영상: 새로 찍고 옛 기록은 계산에서 빠진다
+    r = (await _patch(client, sid, published_url="https://youtu.be/y")).json()
+    assert r["published_at"] is not None and r["published_at"] != first
+    assert (await client.get(f"/api/shorts/{sid}/views")).json() == []
+
+
+async def test_compare_by_format_at_same_age(
+    client: AsyncClient, db_session: AsyncSession, llm: FakeLLM, media_dir: Path
+) -> None:
+    from ai_radar.db.models import ShortViewSnapshot
+
+    await seed(db_session)
+    pub = NOW - timedelta(days=8)
+    db_session.add_all(
+        [
+            Short(
+                id=200,
+                format="signal3",
+                item_ids=[1],
+                status="published",
+                published_at=pub,
+                published_url="https://youtu.be/a",
+            ),
+            Short(
+                id=201,
+                format="signal1",
+                item_ids=[2],
+                status="published",
+                published_at=NOW - timedelta(days=1, hours=2),
+                published_url="https://youtu.be/b",
+            ),
+        ]
+    )
+    await db_session.flush()
+    db_session.add_all(
+        [
+            ShortViewSnapshot(short_id=200, views=300, checked_at=pub + timedelta(days=1)),
+            ShortViewSnapshot(short_id=200, views=900, checked_at=pub + timedelta(days=4)),
+            ShortViewSnapshot(
+                short_id=200, views=1500, checked_at=pub + timedelta(days=7, hours=3)
+            ),
+            ShortViewSnapshot(short_id=201, views=800, checked_at=NOW - timedelta(hours=1)),
+        ]
+    )
+    await db_session.commit()
+
+    r = await client.get("/api/shorts/compare")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    rows = {row["short_id"]: row for row in body["rows"]}
+    assert set(rows) == {200, 201}  # published_at 없는 옛 게시(100·101)는 빠진다
+    assert rows[200]["views_at"] == {"d1": 300, "d2": None, "d7": 1500}  # 4일째 값으로 채우지 않음
+    assert rows[200]["latest_views"] == 1500
+    assert rows[201]["views_at"]["d1"] == 800 and rows[201]["views_at"]["d7"] is None
+    fmts = {f["format"]: f for f in body["formats"]}
+    assert fmts["signal1"]["count"] == 1 and fmts["signal1"]["median_at"]["d1"] == 800
+    assert fmts["signal3"]["median_at"]["d7"] == 1500
+    assert "3편" in body["note"]
