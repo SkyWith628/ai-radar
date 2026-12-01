@@ -245,6 +245,8 @@ class Short(Base):
     voice_duration_s: Mapped[float | None] = mapped_column(Float)
     render_path: Mapped[str | None] = mapped_column(Text)
     published_url: Mapped[str | None] = mapped_column(Text)
+    # 처음 published 로 들어간 시각(조회수 비교 기준점). published_url 이 바뀌면 비운다.
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ai_disclosed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -271,3 +273,15 @@ class ShortScript(Base):
     model: Mapped[str | None] = mapped_column(String(128))
     prompt_version: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ShortViewSnapshot(Base):
+    """게시한 쇼츠의 조회수 기록(사람이 YouTube Studio 에서 보고 적는다). 형식 비교용."""
+
+    __tablename__ = "short_view_snapshots"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    short_id: Mapped[int] = mapped_column(ForeignKey("shorts.id", ondelete="CASCADE"), index=True)
+    views: Mapped[int] = mapped_column(Integer)
+    likes: Mapped[int | None] = mapped_column(Integer)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

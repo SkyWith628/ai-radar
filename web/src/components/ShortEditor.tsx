@@ -34,6 +34,7 @@ import {
 } from '../studio'
 import { SRC_SHORT, topicOf } from '../topics'
 import type { Beat, RenderProps, ShortDetailOut, ShortOut, ShortSource, ShortStatus, VisualOut } from '../types'
+import { ViewsPanel } from './ShortViews'
 import { ShortPreview } from './ShortPreview'
 import { CheckList, CopyButton, LengthMeter, Msg, SPanel } from './StudioParts'
 
@@ -208,6 +209,7 @@ export function ShortEditor({ id, onChanged }: Props) {
         <UploadPanel short={short} title={script?.title ?? ''} description={script?.description ?? ''} hashtags={script?.hashtags ?? []} busy={busy === 'publish'} note={notes.publish}
           onPublish={(u) => void run('publish', 'publish', '게시 기록', () => api.patchShort(id, { published_url: u, status: 'published' }), '게시 완료로 기록했다')} />
       </div>
+      <ViewsPanel short={short} onChanged={onChanged} />
       {curIdx === SHORT_STATUSES.length - 1 && <p className="faint st-done">게시까지 끝났다. 뒤 단계로 되돌려 고칠 수도 있다.</p>}
     </div>
   )

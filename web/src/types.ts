@@ -282,9 +282,48 @@ export interface ShortOut {
   voice_duration_s: number | null
   render_path: string | null
   published_url: string | null
+  published_at: string | null // published 로 들어간 시각(조회수 비교 기준)
   ai_disclosed: boolean
   created_at: string
   updated_at: string
+}
+
+export interface ViewsIn {
+  views: number
+  likes?: number | null
+  checked_at?: string | null
+}
+
+export interface ViewSnapshotOut {
+  views: number
+  likes: number | null
+  checked_at: string
+  age_days: number
+}
+
+export type ViewCheckpoint = 'd1' | 'd2' | 'd7'
+
+export interface CompareRow {
+  short_id: number
+  format: ShortFormat
+  title: string | null
+  published_url: string | null
+  published_at: string
+  age_days: number
+  latest_views: number | null
+  views_at: Record<ViewCheckpoint, number | null>
+}
+
+export interface CompareFormat {
+  format: ShortFormat
+  count: number
+  median_at: Record<ViewCheckpoint, number | null>
+}
+
+export interface CompareOut {
+  rows: CompareRow[]
+  formats: CompareFormat[]
+  note: string
 }
 
 export interface ShortDetailOut {

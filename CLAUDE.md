@@ -47,4 +47,4 @@ npm --prefix studio run render -- --short <id> --api http://localhost:5173  # �
 
 ## 현재 단계
 - 지금: MVP·지식그래프 1단계·분류 v2·대시보드 D·쇼츠 0단계 완료. 쇼츠 형식은 `signal3`(묶음)·`signal1`(한 건 + 실물 화면) 둘이고 대본은 구어체(실데이터 #3 으로 프리뷰까지 확인). Windows 데스크탑에서 docker compose 상시 구동 중(2026-12-01 빈 DB로 새로 시작, 백업·헬스체크는 작업 스케줄러). 쇼츠 #3·이전 피드백은 MacBook DB 볼륨에만 있다
-- 다음: ⓪ Windows 이전 마무리(사용자가 직접, docs/deploy-windows.md 6·7·9절): Mac 스택 내리기·Docker 자동 시작·Tailscale serve·재부팅 복구 확인 ① signal1 쇼츠 한 편을 게시용으로 완성(진짜 my_take·로그아웃 캡처·녹음·최종 렌더)해 signal3 와 조회수 비교. #3 은 Mac 에서 마무리하거나 새 데이터로 새 편 ② eval 라벨 50건으로 점수·분류 검증 ③ 근접 중복 임계값(0.82) 실데이터 튜닝 ④ Reddit 수집(OAuth 필요 여부) ⑤ 지식그래프 2단계(관계 종류)
+- 다음: ⓪ Windows 이전 마무리(사용자가 직접, docs/deploy-windows.md 6·7·9절): Mac 스택 내리기·Docker 자동 시작·Tailscale serve·재부팅 복구 확인 ① signal1 쇼츠 한 편을 게시용으로 완성(진짜 my_take·로그아웃 캡처·녹음·최종 렌더)해 signal3 와 조회수 비교. #3 은 묶음으로 Windows 에 옮겨 마무리(docs/shorts-publish.md), 조회수는 STUDIO 의 VIEWS·COMPARE ② eval 라벨 50건으로 점수·분류 검증 ③ 근접 중복 임계값(0.82) 실데이터 튜닝 ④ Reddit 수집(OAuth 필요 여부) ⑤ 지식그래프 2단계(관계 종류)

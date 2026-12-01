@@ -6,6 +6,7 @@ import { SHORT_STATUSES, STATUS_LABEL, errText, isOffline } from '../studio'
 import { SRC_SHORT, topicOf } from '../topics'
 import type { CandidateOut, ShortFormat, ShortOut } from '../types'
 import { ShortEditor } from './ShortEditor'
+import { ComparePanel } from './ShortViews'
 import { Msg, SPanel } from './StudioParts'
 
 const MAX_PICK = 3
@@ -58,6 +59,7 @@ export function StudioView({ url, setUrl }: Props) {
         <aside className="studio-left" aria-label="쇼츠 후보와 목록">
           <Candidates load={cands} onCreated={(id) => { bump(); open(id) }} onRetry={bump} />
           <ShortList load={shorts} cur={url.short} onOpen={open} onRetry={bump} />
+          <ComparePanel rev={rev} onOpen={open} />
         </aside>
         <div className="studio-main">
           {url.short !== null ? (
