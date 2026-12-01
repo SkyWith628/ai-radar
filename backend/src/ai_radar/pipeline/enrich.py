@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ai_radar.config import settings
 from ai_radar.db.models import Enrichment, Feedback, Item
 from ai_radar.llm.client import LLMClient
-from ai_radar.llm.prompts.enrich_v2 import (
+from ai_radar.llm.prompts.enrich_v3 import (
     MAX_LABELS,
     PROMPT_VERSION,
     SYSTEM,
@@ -50,6 +50,14 @@ MAX_TRANSIENT_RETRIES: Final = (
     3  # 일시 오류(429·5xx·타임아웃)는 이 횟수까지 다음 사이클에 다시 시도
 )
 _RETRY_RE = re.compile(r"^enrich-retry\[(\d+)\]")
+# v3 는 근거·이유까지 낸다. 한국어 출력이 길면 2000 에서도 잘렸다(item 724)
+ENRICH_MAX_TOKENS: Final = 4096
+MAX_EVIDENCE_PER_LABEL: Final = 2
+MAX_REJECTED: Final = 2
+MIN_QUOTE_CHARS: Final = 8  # 너무 짧은 인용은 어디에나 있어 대조 의미가 없다
+MAX_QUOTE_CHARS: Final = 300
+MAX_PHRASE_CHARS: Final = 60
+MAX_WHY_CHARS: Final = 80
 
 
 class EnrichmentRejected(ValueError):
@@ -105,7 +113,64 @@ def clean_output(out: EnrichOutput) -> EnrichOutput:
         substance=clamp01(out.substance),
         relevance=clamp01(out.relevance),
         off_topic=out.off_topic,
+        evidence=[] if out.off_topic else out.evidence,
+        rejected=out.rejected,
     )
+
+
+def _norm(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def clean_evidence(
+    out: EnrichOutput, source_text: str
+) -> tuple[list[dict[str, object]], list[dict[str, str]]]:
+    """모델이 낸 근거를 대조해 저장할 것만 남긴다(clean_output 을 거친 out 기준).
+
+    - topic 이 고른 라벨이 아니면 버린다(라벨마다 최대 MAX_EVIDENCE_PER_LABEL 개).
+    - quote 가 입력 원문에 글자 그대로(공백·대소문자 무시) 없으면 버린다.
+    - phrase 가 지정한 summary_ko 문장에 없으면 다른 문장에서 찾아 line 을 고친다.
+      어디에도 없으면 버린다.
+    - rejected 는 유효한 주제이면서 고른 라벨이 아닌 것만, 주제당 하나.
+    """
+    src = _norm(source_text)
+    per_label: dict[str, int] = {}
+    evidence: list[dict[str, object]] = []
+    for ev in out.evidence:
+        topic = ev.topic.strip().upper()
+        if topic not in out.labels or per_label.get(topic, 0) >= MAX_EVIDENCE_PER_LABEL:
+            continue
+        quote = " ".join(ev.quote.split())[:MAX_QUOTE_CHARS]
+        if len(quote) < MIN_QUOTE_CHARS or _norm(quote) not in src:
+            continue
+        phrase = ev.phrase.strip()[:MAX_PHRASE_CHARS]
+        line = ev.line if 0 <= ev.line < len(out.summary_ko) else -1
+        if not phrase:
+            continue
+        if line < 0 or phrase not in out.summary_ko[line]:
+            line = next((i for i, s in enumerate(out.summary_ko) if phrase in s), -1)
+        if line < 0:
+            continue
+        per_label[topic] = per_label.get(topic, 0) + 1
+        evidence.append(
+            {
+                "topic": topic,
+                "line": line,
+                "phrase": phrase,
+                "quote": quote,
+                "why": ev.why.strip()[:MAX_WHY_CHARS],
+            }
+        )
+    rejected: list[dict[str, str]] = []
+    for rj in out.rejected:
+        topic = rj.topic.strip().upper()
+        if (
+            topic in TOPICS
+            and topic not in out.labels
+            and all(r["topic"] != topic for r in rejected)
+        ):
+            rejected.append({"topic": topic, "why": rj.why.strip()[:MAX_WHY_CHARS]})
+    return evidence, rejected[:MAX_REJECTED]
 
 
 async def load_feedback_bias(session: AsyncSession) -> dict[str, float]:
@@ -166,9 +231,14 @@ async def enrich_item(session: AsyncSession, item: Item, llm: LLMClient) -> Enri
     )
     try:
         raw = await llm.parse(
-            model=settings.model_bulk, system=SYSTEM, user=user, schema=EnrichOutput
+            model=settings.model_bulk,
+            system=SYSTEM,
+            user=user,
+            schema=EnrichOutput,
+            max_tokens=ENRICH_MAX_TOKENS,
         )
         out = clean_output(raw)
+        evidence, rejected = clean_evidence(out, user)
     except Exception as e:  # 항목 단위 실패는 호출자에게 올리지 않는다
         log.warning("enrich failed item=%s: %s", item.id, e)
         if is_transient(e):
@@ -193,6 +263,8 @@ async def enrich_item(session: AsyncSession, item: Item, llm: LLMClient) -> Enri
     enrichment.relevance = relevance
     enrichment.score = score
     enrichment.off_topic = out.off_topic
+    enrichment.evidence = evidence
+    enrichment.rejected = rejected
     enrichment.model = settings.model_bulk
     enrichment.prompt_version = version
     if existing is None:
