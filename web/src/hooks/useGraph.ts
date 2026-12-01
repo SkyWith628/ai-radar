@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { graphErrorKo, isUnavailable } from '../graph'
 import { MOCK_MERGE_SUGGESTIONS, mockEntityDetail, mockGraph } from '../mock'
-import type { EntityDetailOut, EntityKind, GraphOut, MergeSuggestionOut, TopicId } from '../types'
+import type { EntityDetailOut, EntityKind, GraphOut, MergeSuggestionOut, TimelineOut, TopicId } from '../types'
 
 /**
  * real  = API 응답(노드가 0개여도 필터 때문이면 real)
@@ -28,6 +28,9 @@ export interface GraphFilters {
   minCount: number
   /** API 에 넘길 center (이웃을 우선해서 받는다) */
   anchor: number | null
+  /** 타임바 구간(ISO). 둘 다 null 이면 최근 days 일 */
+  since: string | null
+  until: string | null
 }
 
 const GRAPH_LIMIT = 200
@@ -35,16 +38,17 @@ const GRAPH_LIMIT = 200
 /** /graph 를 받는다. 한 화면에 예시·실데이터를 섞지 않는다: mode 가 mock 이면 상세·제안도 예시만 쓴다. */
 export function useGraphData(f: GraphFilters, showMock: boolean, nonce: number): GraphState {
   const [state, setState] = useState<GraphState>({ mode: 'loading', graph: null, reason: null, error: null, updatedAt: null })
-  const { days, topic, kind, minNpmi, minCount, anchor } = f
+  const { days, topic, kind, minNpmi, minCount, anchor, since, until } = f
 
   useEffect(() => {
     const ctl = new AbortController()
     const mockFilter = { days, topic, kind, minNpmi }
     void (async () => {
       try {
-        const g = await api.graph({ days, topic, kind, min_npmi: minNpmi, min_count: minCount, limit: GRAPH_LIMIT, center: anchor }, ctl.signal)
+        const g = await api.graph({ days, topic, kind, min_npmi: minNpmi, min_count: minCount, limit: GRAPH_LIMIT, center: anchor, since, until }, ctl.signal)
         if (ctl.signal.aborted) return
-        if (g.nodes.length === 0 && g.total_entities === 0) {
+        // 타임바 구간을 골랐을 때의 0개는 "그 기간에 글이 없다"일 뿐이다: empty(엔티티가 아예 없음)로 보지 않는다
+        if (g.nodes.length === 0 && g.total_entities === 0 && since === null && until === null) {
           setState(
             showMock
               ? { mode: 'mock', graph: mockGraph(mockFilter), reason: 'toggle', error: null, updatedAt: null }
@@ -67,9 +71,31 @@ export function useGraphData(f: GraphFilters, showMock: boolean, nonce: number):
       }
     })()
     return () => ctl.abort()
-  }, [days, topic, kind, minNpmi, minCount, anchor, showMock, nonce])
+  }, [days, topic, kind, minNpmi, minCount, anchor, since, until, showMock, nonce])
 
   return state
+}
+
+/** /graph/timeline (타임바 막대). 실데이터일 때만 부른다. 실패하면 막대 없이 그래프만 보인다. */
+export function useTimeline(days: number, enabled: boolean, nonce: number): Loadable<TimelineOut> {
+  const [state, setState] = useState<Loadable<TimelineOut>>({ data: null, loading: false, error: null })
+
+  useEffect(() => {
+    if (!enabled) return
+    const ctl = new AbortController()
+    void (async () => {
+      try {
+        const d = await api.graphTimeline(days, -new Date().getTimezoneOffset(), ctl.signal)
+        if (!ctl.signal.aborted) setState({ data: d, loading: false, error: null })
+      } catch (e) {
+        if (ctl.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) return
+        setState({ data: null, loading: false, error: graphErrorKo(e) })
+      }
+    })()
+    return () => ctl.abort()
+  }, [days, enabled, nonce])
+
+  return enabled ? state : { data: null, loading: false, error: null }
 }
 
 export interface Loadable<T> {

@@ -1,14 +1,15 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
-import { KIND_NAME, fmtNpmi, invalidateEntityIndex, nodeColor } from '../graph'
-import { useEntityDetail, useGraphData, useMergeSuggestions, type GraphMode } from '../hooks/useGraph'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
+import { KIND_NAME, dayRangeIso, dominantTopic, fmtNpmi, invalidateEntityIndex, nodeColor } from '../graph'
+import { useEntityDetail, useGraphData, useMergeSuggestions, useTimeline, type GraphMode } from '../hooks/useGraph'
 import { DEFAULT_MIN_NPMI, ENTITY_KINDS, GRAPH_DAYS, MIN_COUNTS, type UrlState } from '../hooks/useUrlState'
-import { TOPICS } from '../topics'
+import { TOPICS, topicOf } from '../topics'
 import { relTime } from '../time'
-import type { GraphNode } from '../types'
+import type { GraphNode, GraphOut, TopicId } from '../types'
 import { EntityDetail, MergeSuggestions, type GraphChange } from './EntityPanel'
-
-// sigma·graphology 는 크다: GRAPH 탭 데스크탑에서만 따로 받는다
-const GraphCanvas = lazy(async () => ({ default: (await import('./GraphCanvas')).GraphCanvas }))
+import { FocusMap } from './FocusMap'
+import { TimeBar } from './TimeBar'
+import { ZoneMap } from './ZoneMap'
+import { useSize } from '../graphDom'
 
 function useMedia(query: string): boolean {
   const subscribe = useCallback(
@@ -31,6 +32,31 @@ interface Props {
 
 const MATCH_LIMIT = 8
 const MOBILE_LIST_LIMIT = 40
+const RANK_LIMIT = 10
+
+interface StageProps {
+  graph: GraphOut
+  center: number | null
+  topic: TopicId | null
+  onSelect: (id: number) => void
+  onZone: (topic: TopicId) => void
+}
+
+/** 그래프 자리: 크기를 재서 구역 지도(선택 없음) 또는 포커스 뷰(선택 있음)를 그린다 */
+function GraphStage({ graph, center, topic, onSelect, onZone }: StageProps) {
+  const boxRef = useRef<HTMLDivElement>(null)
+  const { w, h } = useSize(boxRef)
+  return (
+    <div className="gmap" ref={boxRef}>
+      {w > 0 && h > 0 &&
+        (center !== null ? (
+          <FocusMap data={graph} center={center} width={w} height={h} onSelect={onSelect} />
+        ) : (
+          <ZoneMap data={graph} topic={topic} width={w} height={h} onSelect={onSelect} onZone={onZone} />
+        ))}
+    </div>
+  )
+}
 
 const byMentions = (a: GraphNode, b: GraphNode): number => b.mentions - a.mentions || a.name.localeCompare(b.name)
 
@@ -44,22 +70,20 @@ function findNodes(nodes: GraphNode[], q: string): GraphNode[] {
 }
 
 export function GraphView({ url, setUrl, now, onMode }: Props) {
-  const { days, topic, kind, minNpmi, minCount, center, find } = url
+  const { days, topic, kind, minNpmi, minCount, center, find, from, to } = url
   const mobile = useMedia('(max-width: 860px)')
-  const reducedMotion = useMedia('(prefers-reduced-motion: reduce)')
   const [showMock, setShowMock] = useState(false)
   const [nonce, setNonce] = useState(0)
   const [flash, setFlash] = useState<string | null>(null)
 
-  // API 에 넘길 center: 지금 그래프에 없는 노드로 옮길 때만 바꿔 다시 받는다(클릭마다 다시 배치하지 않게)
-  const [anchor, setAnchor] = useState<number | null>(center)
-  const g = useGraphData({ days, topic, kind, minNpmi, minCount, anchor }, showMock, nonce)
+  // 포커스 뷰는 가운데 노드의 이웃이 빠짐없이 필요하다: center 를 그대로 API 에 넘겨 이웃을 먼저 받는다
+  const range = useMemo(() => (from && to ? dayRangeIso(from, to) : null), [from, to])
+  const g = useGraphData({ days, topic, kind, minNpmi, minCount, anchor: center, since: range?.since ?? null, until: range?.until ?? null }, showMock, nonce)
   const nodes = useMemo(() => g.graph?.nodes ?? [], [g.graph])
-  const nodeIds = useMemo(() => new Set(nodes.map((n) => n.id)), [nodes])
-  if (g.mode === 'real' && center !== null && !nodeIds.has(center) && anchor !== center) setAnchor(center)
 
   const mock = g.mode === 'mock'
   useEffect(() => onMode(g.mode), [g.mode, onMode])
+  const timeline = useTimeline(days, g.mode === 'real' && !mobile, nonce)
 
   const detail = useEntityDetail(center, mock, Math.max(days, 30), nonce)
   const suggestions = useMergeSuggestions(g.mode, nonce)
@@ -98,6 +122,11 @@ export function GraphView({ url, setUrl, now, onMode }: Props) {
     const hit = findNodes(nodes, find)[0]
     if (hit && hit.name.toLowerCase() === find.trim().toLowerCase()) setUrl({ center: hit.id, find: '' })
   }, [find, nodes, g.mode, setUrl])
+
+  const ranked = useMemo(() => [...nodes].sort(byMentions).slice(0, RANK_LIMIT), [nodes])
+  const rankMax = Math.max(1, ranked[0]?.mentions ?? 1)
+  const centerNode = center !== null ? nodes.find((n) => n.id === center) : undefined
+  const centerTopic = centerNode ? dominantTopic(centerNode) : null
 
   const submitSearch = (e: FormEvent) => {
     e.preventDefault()
@@ -148,10 +177,27 @@ export function GraphView({ url, setUrl, now, onMode }: Props) {
         </ul>
       )}
 
+      {!search.trim() && !mobile && ranked.length > 0 && (
+        <>
+          <h2>엔티티 순위 <span>언급 수</span></h2>
+          <ul className="gmatches grank">
+            {ranked.map((n) => (
+              <li key={n.id}>
+                <button type="button" className={`nbr ${center === n.id ? 'on' : ''}`} aria-pressed={center === n.id} style={{ ['--c' as string]: nodeColor(n) }} onClick={() => goCenter(n.id)}>
+                  <b>●</b><span className="nm">{n.name}</span>
+                  <span className="rbar"><i style={{ width: `${(n.mentions / rankMax) * 100}%` }} /></span>
+                  <span className="num z">{n.mentions}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
       <h2>기간</h2>
       <div className="seg" role="group" aria-label="기간">
         {GRAPH_DAYS.map((d) => (
-          <button type="button" key={d} aria-pressed={days === d} className={days === d ? 'on' : ''} onClick={() => setUrl({ days: d })}>{d}일</button>
+          <button type="button" key={d} aria-pressed={days === d} className={days === d ? 'on' : ''} onClick={() => setUrl({ days: d, from: null, to: null })}>{d}일</button>
         ))}
       </div>
 
@@ -223,8 +269,32 @@ export function GraphView({ url, setUrl, now, onMode }: Props) {
   const legend = (
     <div className="legend glegend">
       {TOPICS.map((t) => <span key={t.id} style={{ color: t.color }}>● <span className="z">{t.id}</span></span>)}
-      <span>◯ 테 = 48시간 안 첫 등장·증가량↑</span>
-      <span>크기 = log(언급 수) · 선 굵기 = 강도</span>
+      <span>원 크기 = 언급 수 · 선 굵기 = 함께 나온 횟수</span>
+      <span>◯ 고리 = 24시간 급증 · 테두리 = 늘 같이 나오는 묶음</span>
+    </div>
+  )
+
+  // 그래프 위 한 줄: 지금 어디를 보고 있는지와 돌아가는 길
+  const crumb = (
+    <div className="gcrumb">
+      {center !== null ? (
+        <>
+          <button type="button" className="back" onClick={() => goCenter(null)}>← 전체 지도</button>
+          {centerTopic && <><span className="z">›</span><span style={{ color: topicOf(centerTopic).color }}>{topicOf(centerTopic).name}</span></>}
+          <span className="z">›</span>
+          <b>{centerNode?.name ?? `노드 #${center}`}</b>
+        </>
+      ) : topic ? (
+        <>
+          <button type="button" className="back" onClick={() => setUrl({ topic: null })}>← 전체 구역</button>
+          <span className="z">›</span>
+          <b style={{ color: topicOf(topic).color }}>{topicOf(topic).name}</b>
+          <span className="z">이 주제가 한 번이라도 붙은 엔티티</span>
+        </>
+      ) : (
+        <span className="z">구역 제목을 누르면 그 구역만 크게, 엔티티를 누르면 포커스 뷰로 연다</span>
+      )}
+      {from && to && <span className="gcrumb-range num">{from === to ? from : `${from} ~ ${to}`}</span>}
     </div>
   )
 
@@ -245,20 +315,23 @@ export function GraphView({ url, setUrl, now, onMode }: Props) {
   } else if (nodes.length === 0) {
     body = (
       <div className="empty gempty">
-        조건에 맞는 노드가 없다 (기간 안 엔티티 {g.graph?.total_entities ?? 0}개). 종류·주제·강도 필터를 넓혀 보라.
+        {from && to
+          ? <>고른 기간({from === to ? from : `${from} ~ ${to}`})에 조건에 맞는 노드가 없다. <button type="button" className="mini" onClick={() => setUrl({ from: null, to: null })}>전체 기간</button></>
+          : <>조건에 맞는 노드가 없다 (기간 안 엔티티 {g.graph?.total_entities ?? 0}개). 종류·주제·강도 필터를 넓혀 보라.</>}
       </div>
     )
   } else if (!mobile && g.graph) {
     body = (
-      <Suspense fallback={<div className="empty gempty">그래프 엔진 불러오는 중…</div>}>
-        <GraphCanvas data={g.graph} selected={center !== null && nodeIds.has(center) ? center : null} onSelect={(id) => setUrl({ center: id, find: '' })} reducedMotion={reducedMotion} />
-      </Suspense>
+      <>
+        {crumb}
+        <GraphStage graph={g.graph} center={center} topic={topic} onSelect={goCenter} onZone={(t) => setUrl({ topic: t }, true)} />
+      </>
     )
   }
 
   const head = g.graph && g.mode !== 'empty' && (
     <span className="num">
-      노드 {nodes.length}{g.graph.total_entities > nodes.length ? `/${g.graph.total_entities}` : ''} · 연결 {g.graph.edges.length} · {days}일
+      노드 {nodes.length}{g.graph.total_entities > nodes.length ? `/${g.graph.total_entities}` : ''} · 연결 {g.graph.edges.length} · {from && to ? '고른 기간' : `${days}일`}
       {g.updatedAt ? ` · ${relTime(new Date(g.updatedAt).toISOString(), now)}` : ''}
     </span>
   )
@@ -315,20 +388,34 @@ export function GraphView({ url, setUrl, now, onMode }: Props) {
   return (
     <div className="view">
       {banner}
-      <div className="ggrid">
+      {/* 선택이 없을 때(구역 지도)는 오른쪽 칸을 접어 지도를 넓게 쓴다 */}
+      <div className={`ggrid ${center === null ? 'wide' : ''}`}>
         {filters}
-        <section className="panel gmain">
-          <h2>엔티티 그래프 <span>{head}</span></h2>
-          {body}
-          {nodes.length > 0 && legend}
-        </section>
-        <aside className="right">
-          <section className="panel">
-            <h2>선택한 노드 {center !== null && <span><button type="button" className="mini" onClick={() => goCenter(null)}>선택 해제</button></span>}</h2>
-            {detailBlock}
+        <div className="gmid">
+          <section className="panel gmain">
+            <h2>{center !== null ? '포커스 뷰' : '주제 구역 지도'} <span>{head}</span></h2>
+            {body}
+            {nodes.length > 0 && legend}
           </section>
-          {mergeBlock}
-        </aside>
+          {timeline.data && (
+            <TimeBar
+              days={timeline.data.days}
+              from={from}
+              to={to}
+              onChange={(a, b) => setUrl({ from: a, to: b })}
+            />
+          )}
+          {center === null && mergeBlock}
+        </div>
+        {center !== null && (
+          <aside className="right">
+            <section className="panel">
+              <h2>선택한 노드 <span><button type="button" className="mini" onClick={() => goCenter(null)}>선택 해제</button></span></h2>
+              {detailBlock}
+            </section>
+            {mergeBlock}
+          </aside>
+        )}
       </div>
     </div>
   )
