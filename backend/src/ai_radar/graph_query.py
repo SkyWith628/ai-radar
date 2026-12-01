@@ -18,13 +18,13 @@ import math
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import cast
 
-from sqlalchemy import and_, select
+from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai_radar.db.models import Enrichment, Entity, EntityMention, MetricSnapshot
+from ai_radar.db.models import Enrichment, Entity, EntityMention, Item, MetricSnapshot
 from ai_radar.schemas import EntityKind, GraphEdge, GraphNode, GraphOut
 from ai_radar.topics import TOPICS, TopicId
 
@@ -91,19 +91,52 @@ def build_window(
     return win
 
 
-async def load_window(session: AsyncSession, days: int, now: datetime) -> Window:
-    """기간 안 언급 전체를 쿼리 한 번으로 읽는다(주 주제는 enrichment.labels[0])."""
-    rows = await session.execute(
-        select(
-            EntityMention.entity_id,
-            EntityMention.item_id,
-            EntityMention.cluster_id,
-            EntityMention.seen_at,
-            Enrichment.labels,
+def item_time() -> ColumnElement[datetime]:
+    """글이 올라온 시각(없으면 수집 시각). 타임바 막대와 구간 필터가 같은 기준을 쓴다."""
+    return func.coalesce(Item.published_at, Item.collected_at)
+
+
+async def load_window(
+    session: AsyncSession,
+    days: int,
+    now: datetime,
+    *,
+    since: datetime | None = None,
+    until: datetime | None = None,
+) -> Window:
+    """기간 안 언급 전체를 쿼리 한 번으로 읽는다(주 주제는 enrichment.labels[0]).
+
+    since·until 이 없으면 수집 시각(seen_at) 기준 최근 days 일.
+    있으면 글이 올라온 시각 기준 [since, until) 이고, 사건 가중치도 그 시각과 now 의 차이로 준다
+    (호출하는 쪽이 now 를 구간 끝으로 넘긴다)."""
+    if since is None and until is None:
+        stmt = (
+            select(
+                EntityMention.entity_id,
+                EntityMention.item_id,
+                EntityMention.cluster_id,
+                EntityMention.seen_at,
+                Enrichment.labels,
+            )
+            .outerjoin(Enrichment, Enrichment.item_id == EntityMention.item_id)
+            .where(EntityMention.seen_at >= now - timedelta(days=days))
         )
-        .outerjoin(Enrichment, Enrichment.item_id == EntityMention.item_id)
-        .where(EntityMention.seen_at >= now - timedelta(days=days))
-    )
+    else:
+        at = item_time()
+        lo = since if since is not None else (until or now) - timedelta(days=days)
+        stmt = (
+            select(
+                EntityMention.entity_id,
+                EntityMention.item_id,
+                EntityMention.cluster_id,
+                at,
+                Enrichment.labels,
+            )
+            .join(Item, Item.id == EntityMention.item_id)
+            .outerjoin(Enrichment, Enrichment.item_id == EntityMention.item_id)
+            .where(at >= lo, at < (until or now))
+        )
+    rows = await session.execute(stmt)
 
     def primary(labels: object) -> str | None:
         if isinstance(labels, list) and labels and isinstance(labels[0], str):
@@ -319,8 +352,16 @@ async def build_graph(
     min_count: int = 2,
     limit: int = 200,
     center: int | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
 ) -> GraphOut:
-    win = await load_window(session, days, now)
+    """since·until(타임바 구간)이 있으면 그 구간에 올라온 글만으로 그래프를 만든다.
+    is_new·surge 는 구간과 상관없이 실제 now 기준이다."""
+    if since is None and until is None:
+        win = await load_window(session, days, now)
+    else:
+        end = min(until, now) if until is not None else now
+        win = await load_window(session, days, end, since=since, until=end)
     ids = set(win.entity_events)
     if center is not None:
         ids.add(center)
@@ -347,6 +388,39 @@ async def build_graph(
         days=days,
         total_entities=len(win.entity_events),
     )
+
+
+def bucket_days(
+    times: Iterable[datetime], *, now: datetime, days: int, tz_offset_min: int
+) -> list[tuple[date, int]]:
+    """현지 날짜별 건수. 오늘을 포함해 days 칸이고 빈 날은 0 이다. 범위 밖 시각은 버린다."""
+    shift = timedelta(minutes=tz_offset_min)
+    today = (now + shift).date()
+    first = today - timedelta(days=days - 1)
+    counts: Counter[date] = Counter()
+    for t in times:
+        d = (t + shift).date()
+        if first <= d <= today:
+            counts[d] += 1
+    return [(first + timedelta(days=i), counts[first + timedelta(days=i)]) for i in range(days)]
+
+
+async def timeline(
+    session: AsyncSession, *, now: datetime, days: int, tz_offset_min: int
+) -> list[tuple[date, int]]:
+    """엔티티가 언급된 글을 올라온 날짜(현지)별로 센다. /graph 의 since·until 과 같은 시각 기준."""
+    shift = timedelta(minutes=tz_offset_min)
+    first_local = (now + shift).date() - timedelta(days=days - 1)
+    start = datetime.combine(first_local, time.min, tzinfo=now.tzinfo) - shift
+    at = item_time()
+    rows = await session.scalars(
+        select(at).where(
+            at >= start,
+            at <= now,
+            Item.id.in_(select(EntityMention.item_id).distinct()),
+        )
+    )
+    return bucket_days(rows.all(), now=now, days=days, tz_offset_min=tz_offset_min)
 
 
 async def neighbors(

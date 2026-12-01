@@ -12,19 +12,15 @@
   },
   "dependencies": {
     "@remotion/player": "4.0.543",
-    "graphology": "0.26.0",
-    "graphology-layout-forceatlas2": "0.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "remotion": "4.0.543",
-    "sigma": "4.0.4"
+    "remotion": "4.0.543"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
-    "graphology-types": "0.24.8",
     "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"

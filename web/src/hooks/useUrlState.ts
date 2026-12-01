@@ -27,6 +27,9 @@ export interface UrlState {
   minNpmi: number
   minCount: number
   center: number | null
+  /** GRAPH 타임바 구간(현지 날짜 YYYY-MM-DD, 양 끝 포함). 둘 다 null 이면 전체 기간 */
+  from: string | null
+  to: string | null
   /** GRAPH 검색창 미리 채우기 (리더에서 넘어왔는데 노드를 못 찾았을 때) */
   find: string
   /** STUDIO 탭에서 연 쇼츠 id (?short=) */
@@ -34,6 +37,7 @@ export interface UrlState {
 }
 
 const isKind = (v: string | null): v is EntityKind => v !== null && (ENTITY_KINDS as string[]).includes(v)
+const isDay = (v: string | null): v is string => v !== null && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
 
 function read(): UrlState {
   const p = new URLSearchParams(window.location.search)
@@ -47,7 +51,12 @@ function read(): UrlState {
   const range = p.get('range')
   const list = p.get('list')
   const short = Number.parseInt(p.get('short') ?? '', 10)
+  const from = p.get('from')
+  const to = p.get('to')
+  const span = isDay(from) && isDay(to) && from <= to
   return {
+    from: span ? from : null,
+    to: span ? to : null,
     tab: TABS.includes(tab as Tab) ? (tab as Tab) : 'radar',
     topic: isTopicId(topic) ? topic : null,
     q: p.get('q') ?? '',
@@ -76,6 +85,10 @@ function write(s: UrlState, push: boolean): void {
     if (s.minNpmi !== DEFAULT_MIN_NPMI) p.set('min_npmi', s.minNpmi.toFixed(2))
     if (s.minCount !== DEFAULT_MIN_COUNT) p.set('min_count', String(s.minCount))
     if (s.center !== null) p.set('center', String(s.center))
+    if (s.from && s.to) {
+      p.set('from', s.from)
+      p.set('to', s.to)
+    }
     if (s.find) p.set('find', s.find)
   }
   if (s.tab === 'studio' && s.short !== null) p.set('short', String(s.short))
@@ -86,7 +99,7 @@ function write(s: UrlState, push: boolean): void {
 }
 
 /**
- * ?tab=&topic=&q=&range= (+ RADAR: list, GRAPH: days, kind, min_npmi, center, find, STUDIO: short) 와 화면 상태를 맞춘다.
+ * ?tab=&topic=&q=&range= (+ RADAR: list, GRAPH: days, kind, min_npmi, center, from, to, find, STUDIO: short) 와 화면 상태를 맞춘다.
  * 탭 이동은 기록에 남기고(뒤로 가기), 필터 변경은 덮어쓴다. push 를 주면 필터 변경도 기록에 남긴다.
  */
 export function useUrlState() {

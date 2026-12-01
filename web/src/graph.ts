@@ -28,13 +28,24 @@ export const nodeColor = (n: GraphNode): string => {
   return t ? topicOf(t).color : NO_TOPIC_COLOR
 }
 
-/** 노드 반지름(px): log(언급 수) */
-export const nodeSize = (mentions: number): number => Math.min(24, 3.5 + 3.2 * Math.log(1 + Math.max(0, mentions)))
+/** 노드 반지름(px): 제곱근이라 언급 1회(8px)와 25회(21px)가 눈으로 구분된다 */
+export const nodeRadius = (mentions: number): number => Math.min(24, 5 + 3.2 * Math.sqrt(Math.max(0, mentions)))
 
-/** 새로 등장했거나 24시간 증가량이 양수 */
-export const isHot = (n: GraphNode): boolean => n.is_new || (n.surge ?? 0) > 0
+/** 24시간 증가량이 양수. 고리는 이것만 표시한다(is_new 는 DB 를 새로 시작하면 전부 참이라 신호가 안 된다) */
+export const isSurging = (n: GraphNode): boolean => (n.surge ?? 0) > 0
+
+/** 연결선 굵기(px): 함께 나온 횟수의 제곱근 */
+export const edgeWidth = (count: number): number => 0.6 + 1.35 * Math.sqrt(Math.max(1, count))
 
 export const fmtNpmi = (w: number): string => w.toFixed(2)
+
+/** 현지 날짜(YYYY-MM-DD) 구간 → /graph 의 since·until(ISO). until 은 to 다음 날 0시(포함하지 않음). */
+export function dayRangeIso(from: string, to: string): { since: string; until: string } {
+  const a = new Date(`${from}T00:00:00`)
+  const b = new Date(`${to}T00:00:00`)
+  b.setDate(b.getDate() + 1)
+  return { since: a.toISOString(), until: b.toISOString() }
+}
 
 /** 엔티티 API 오류를 한국어 한 줄로 */
 export function graphErrorKo(e: unknown): string {
