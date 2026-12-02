@@ -14,7 +14,7 @@ npm --prefix studio install                       # 버전 고정(remotion·@rem
 npm --prefix studio run typecheck
 npm --prefix studio run studio                    # Remotion Studio (fixtures/sample-props.json 이 기본 props)
 npm --prefix studio run render:sample             # → ~/ai-radar-shorts/renders/sample.mp4
-npm --prefix studio run render -- --props studio/fixtures/sample-props-signal1.json   # signal1 샘플
+npm --prefix studio run render -- --props fixtures/sample-props-signal1.json   # signal1 샘플
 npm --prefix studio run render -- --short 12      # → ~/ai-radar-shorts/renders/YYYY-MM-DD/short-12.mp4
 npm --prefix studio run render -- --short 12 --api http://localhost:5173 --out ~/Desktop
 ```
@@ -49,9 +49,15 @@ npm --prefix studio run render -- --short 12 --api http://localhost:5173 --out ~
 
 ### 자막
 
-- 장면의 `say` 를 문장 단위로 자르고, 한 줄 14칸(한글 1칸, 영문·숫자 0.55칸)으로 줄을 채운 뒤 1~2줄 덩어리로 묶는다. 3줄 이상인 문장은 덩어리 수를 정한 다음 폭을 고르게 나눠 한 단어만 남는 덩어리를 막는다.
-- 덩어리는 장면 길이에 고르게 배분한다(음성 정렬 정보가 없어서). 54px, 반투명 배경.
+- 숏츠식 단어 단위 자막(`scenes/Captions.tsx`). 장면의 `say` 를 2~4단어 "페이지"(최대 13칸, 한글 1칸 · 영문·숫자 0.55칸)로 나누고, 문장 끝·쉼표에서 끊는다.
+- 단어 시각은 글자 폭 + 문장부호 쉼(마침표 2.2, 쉼표 1.2)으로 장면 길이를 나눠 어림한다(음성 정렬 정보가 없어서). 지금 읽는 단어는 시안색으로 살짝 커지고, 숫자·영문 단어는 읽기 전에도 밝게 둔다.
+- 76px · 700, 박스 없이 외곽선 + 그림자. 페이지가 바뀔 때 짧게 튀어 오른다.
+- 「내 생각」 본문이 읽는 문장과 같으면 자막을 겹쳐 띄우지 않고 본문 단어를 읽는 순서대로 밝힌다(`Take karaoke`).
 
+### 페이싱
+
+- 맨 위 10px 진행 바(`ProgressBar`).
+- 실물 화면 카메라(`camera` in `scenes/Shot.tsx`): 천천히 다가가다가, 4초 넘는 장면은 중간에 8프레임 만에 가까이 당겨 다른 부분을 보여 준다(2~3초마다 화면 리셋).
 ### 안전 영역 (쇼츠 UI)
 
 위 10%(192px) · 아래 22%(1498px 아래) · 오른쪽 140px(940px 오른쪽)에는 글자를 두지 않는다. 본문은 y 330~1250, 자막 아래 끝은 1470.

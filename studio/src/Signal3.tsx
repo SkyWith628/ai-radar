@@ -9,6 +9,7 @@ import { Item } from './scenes/Item.tsx'
 import { Outro } from './scenes/Outro.tsx'
 import { SafeArea } from './scenes/SafeArea.tsx'
 import { Take } from './scenes/Take.tsx'
+import { ProgressBar, sameText } from './scenes/common.tsx'
 import { C, FONT } from './tokens.ts'
 
 type Placed = { beat: RenderBeat; from: number; dur: number; itemIndex: number }
@@ -33,6 +34,8 @@ export function Signal3(props: Signal3Props) {
   const topics = props.beats.filter((b) => b.kind === 'item').map((b) => b.item?.topic ?? null)
   const introFrames = Math.min(durationInFrames, Math.round(INTRO_S * fps))
   const voice = resolveVoiceUrl(props.voice_url, props.baseUrl)
+  const takeText = (b: RenderBeat) => props.my_take || b.on_screen || b.say
+  const karaoke = (b: RenderBeat) => b.kind === 'take' && sameText(takeText(b), b.say)
 
   return (
     <AbsoluteFill style={{ backgroundColor: C.bg, color: C.text, fontFamily: FONT.sans }}>
@@ -42,18 +45,19 @@ export function Signal3(props: Signal3Props) {
             <Hook beat={beat} dateLabel={props.date_label} topics={topics} delay={Math.max(0, introFrames - 6 - from)} durationInFrames={dur} />
           )}
           {beat.kind === 'item' && <Item beat={beat} index={itemIndex} total={totalItems} durationInFrames={dur} />}
-          {beat.kind === 'take' && <Take text={props.my_take || beat.on_screen || beat.say} durationInFrames={dur} />}
+          {beat.kind === 'take' && <Take text={takeText(beat)} durationInFrames={dur} karaoke={karaoke(beat)} />}
           {beat.kind === 'outro' && <Outro />}
         </Sequence>
       ))}
       <Sequence from={0} durationInFrames={introFrames} name="intro">
         <Intro durationInFrames={introFrames} />
       </Sequence>
-      {placed.map(({ beat, from, dur }, i) => (
+      {placed.map(({ beat, from, dur }, i) => !karaoke(beat) && (
         <Sequence key={`cap${i}`} from={from} durationInFrames={dur} name={`caption ${i + 1}`}>
           <Captions say={beat.say} durationInFrames={dur} />
         </Sequence>
       ))}
+      <ProgressBar />
       {voice && <Html5Audio src={voice} />}
       {props.showSafeArea && <SafeArea />}
     </AbsoluteFill>

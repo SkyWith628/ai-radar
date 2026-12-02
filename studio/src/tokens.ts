@@ -84,4 +84,4 @@ export const LAYOUT = {
 } as const
 
 export const MIN_TEXT = 44
-export const CAPTION_SIZE = 54
+export const CAPTION_SIZE = 76

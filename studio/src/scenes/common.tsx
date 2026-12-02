@@ -105,3 +105,21 @@ export function fitSize(text: string, steps: [number, number][], min: number): n
   for (const [maxLen, size] of steps) if (n <= maxLen) return size
   return min
 }
+
+/** 맨 위 진행 바(글자 아님, 안전 영역 밖이어도 된다): 영상이 얼마 남았는지 보여 줘 끝까지 보게 한다. */
+export function ProgressBar() {
+  const frame = useCurrentFrame()
+  const { durationInFrames } = useVideoConfig()
+  const p = Math.min(1, (frame + 1) / durationInFrames)
+  return (
+    <div style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: 10, background: accentA(0.12) }}>
+      <div style={{ width: `${p * 100}%`, height: '100%', background: C.accent, boxShadow: `0 0 18px ${accentA(0.6)}` }} />
+    </div>
+  )
+}
+
+/** 화면 문구와 읽는 문장이 사실상 같은지(같으면 자막을 겹쳐 띄우지 않는다). */
+export function sameText(a: string, b: string): boolean {
+  const n = (s: string) => s.replace(/[\s\p{P}]/gu, '')
+  return n(a) !== '' && n(a) === n(b)
+}

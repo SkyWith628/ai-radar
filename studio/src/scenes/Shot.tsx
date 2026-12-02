@@ -35,7 +35,28 @@ function usePop(delay: number): number {
   return spring({ frame: frame - delay, fps, config: { damping: 14, mass: 0.7, stiffness: 160 } })
 }
 
-function Frame({ src, maxHeight, progress, pop }: { src: string; maxHeight: number; progress: number; pop: number }) {
+/** 이 길이(프레임)를 넘는 장면은 중간에 한 번 화면을 끊는다(가까이 당겨 다른 곳을 보여 준다). */
+const RESET_MIN = 120
+
+/**
+ * 실물 화면 카메라: 천천히 다가가다(켄 번스) 긴 장면은 중간에 8프레임 만에 가까이 당긴다.
+ * 숏츠는 2~3초마다 화면이 바뀌어야 시선이 남는다는 관찰을 따른다. 반환: scale · 기준점 y(%).
+ */
+export function camera(frame: number, from: number, to: number): { scale: number; originY: number } {
+  const len = Math.max(1, to - from)
+  const f = frame - from
+  if (len < RESET_MIN) {
+    return { scale: interpolate(f, [0, len], [1, 1.1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }), originY: 25 }
+  }
+  const mid = Math.round(len * 0.5)
+  const snap = interpolate(f, [mid, mid + 8], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) })
+  const drift = interpolate(f, [0, len], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+  return { scale: 1 + 0.06 * drift + 0.22 * snap, originY: 20 + 40 * snap }
+}
+
+function Frame({ src, maxHeight, from, to, pop }: { src: string; maxHeight: number; from: number; to: number; pop: number }) {
+  const frame = useCurrentFrame()
+  const cam = camera(frame, from, to)
   return (
     <div
       style={{
@@ -58,8 +79,8 @@ function Frame({ src, maxHeight, progress, pop }: { src: string; maxHeight: numb
           maxHeight,
           objectFit: 'cover',
           objectPosition: 'top',
-          transform: `scale(${1 + 0.05 * progress})`,
-          transformOrigin: '50% 30%',
+          transform: `scale(${cam.scale})`,
+          transformOrigin: `50% ${cam.originY}%`,
         }}
       />
     </div>
@@ -76,7 +97,6 @@ export function HookOne({ beat, visual, durationInFrames }: { beat: RenderBeat; 
   const popAt = Math.round(0.8 * fps)
   const pop = usePop(popAt)
   const exit = useExit(durationInFrames)
-  const progress = interpolate(frame, [popAt, durationInFrames], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
 
   return (
     <AbsoluteFill style={{ opacity: exit }}>
@@ -111,7 +131,7 @@ export function HookOne({ beat, visual, durationInFrames }: { beat: RenderBeat; 
         >
           {emphasize(text)}
         </div>
-        {visual && frame >= popAt && <Frame src={visual} maxHeight={520} progress={progress} pop={pop} />}
+        {visual && frame >= popAt && <Frame src={visual} maxHeight={520} from={popAt} to={durationInFrames} pop={pop} />}
       </div>
     </AbsoluteFill>
   )
@@ -130,7 +150,6 @@ export function Shot({ beat, visual, durationInFrames }: { beat: RenderBeat; vis
   // 화면이 없을 때만 문구에 없는 숫자 하나를 크게 보여 준다.
   const numbers = visual || /\d/.test(headline) ? [] : beat.numbers.slice(0, 1)
   const count = interpolate(frame, [10, 34], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) })
-  const progress = interpolate(frame, [0, durationInFrames], [0, 1], { extrapolateRight: 'clamp' })
   const headSize = fitSize(headline, [[8, 116], [12, 100], [16, 88]], 76)
   const longest = Math.max(1, ...numbers.map((n) => [...n].length))
   const numSize = Math.max(64, Math.min(visual ? 112 : 200, Math.floor((numbers.length > 1 ? 400 : 820) / (0.62 * longest))))
@@ -166,7 +185,7 @@ export function Shot({ beat, visual, durationInFrames }: { beat: RenderBeat; vis
         >
           {emphasize(headline)}
         </div>
-        {visual && <Frame src={visual} maxHeight={numbers.length ? 540 : 680} progress={progress} pop={pop} />}
+        {visual && <Frame src={visual} maxHeight={numbers.length ? 540 : 680} from={0} to={durationInFrames} pop={pop} />}
         {numbers.length > 0 && (
           <div style={{ ...enterStyle(num), display: 'flex', flexWrap: 'wrap', gap: '8px 48px' }}>
             {numbers.map((n, i) => (

@@ -23,6 +23,7 @@ import {
   fmtSec,
   measureAudio,
   parseHashtags,
+  qualityHints,
   refKey,
   renderCommand,
   sameDraft,
@@ -703,6 +704,7 @@ function VisualsPanel({ id, onChanged }: { id: number; onChanged: (key: string, 
 
 function PreviewPanel({ short, scriptVer, visKey }: { short: ShortOut; scriptVer: number | null; visKey: string }) {
   const [res, setRes] = useState<{ key: string; props: RenderProps | null; err: string | null } | null>(null)
+  const [safe, setSafe] = useState(false)
   const ready = scriptVer !== null && !!short.my_take
   // 대본 버전·내 생각·음성(updated_at)이 바뀔 때만 다시 받는다
   const key = `${short.id}:${scriptVer}:${short.my_take}:${short.updated_at}:${visKey}`
@@ -729,12 +731,30 @@ function PreviewPanel({ short, scriptVer, visKey }: { short: ShortOut; scriptVer
       ) : err ? (
         <p className="bad-t" role="alert">{err}</p>
       ) : (
-        <div className="preview-box" aria-busy={loading}>
-          <ShortPreview props={props} />
-        </div>
+        <>
+          <div className="preview-box" aria-busy={loading}>
+            <ShortPreview props={props} showSafeArea={safe} />
+          </div>
+          <label className="faint">
+            <input type="checkbox" checked={safe} onChange={(e) => setSafe(e.target.checked)} /> 쇼츠 UI 안전 영역 보기
+          </label>
+          {props && <QualityHints hints={qualityHints(props)} />}
+        </>
       )}
       {ready && !short.has_voice && <p className="faint">음성이 없으면 장면 시각을 글자 수로 어림한다.</p>}
     </SPanel>
+  )
+}
+
+/** 품질 점검: 막지 않고 고칠 거리만 보여 준다. */
+function QualityHints({ hints }: { hints: string[] }) {
+  if (hints.length === 0) return <p className="ok-t">품질 점검: 걸리는 것 없음</p>
+  return (
+    <ul className="problems" aria-label="품질 점검">
+      {hints.map((h) => (
+        <li key={h}>{h}</li>
+      ))}
+    </ul>
   )
 }
 
