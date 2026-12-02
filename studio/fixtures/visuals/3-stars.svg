@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900">
+  <!-- 샘플용 그림: 스타 추이 그래프(예시 수치). 실제 영상은 사람이 올린 캡처를 쓴다. -->
+  <defs>
+    <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4FD1E0" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#4FD1E0" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="900" fill="#0d1117"/>
+  <text x="56" y="92" font-family="Segoe UI, sans-serif" font-size="40" font-weight="700" fill="#e6edf3">Star history</text>
+  <text x="56" y="142" font-family="Consolas, monospace" font-size="30" fill="#8b949e">jingyaogong/minimind</text>
+  <g font-family="Consolas, monospace" font-size="28" fill="#6e7681" text-anchor="end">
+    <text x="140" y="250">75k</text><text x="140" y="410">50k</text><text x="140" y="570">25k</text><text x="140" y="730">0</text>
+  </g>
+  <g stroke="#21262d" stroke-width="2">
+    <line x1="160" y1="240" x2="1140" y2="240"/><line x1="160" y1="400" x2="1140" y2="400"/><line x1="160" y1="560" x2="1140" y2="560"/><line x1="160" y1="720" x2="1140" y2="720"/>
+  </g>
+  <path d="M160 718 C 300 712, 380 690, 460 640 S 620 520, 700 470 S 860 330, 940 300 S 1060 262, 1100 252 L1100 720 L160 720 Z" fill="url(#fill)"/>
+  <path d="M160 718 C 300 712, 380 690, 460 640 S 620 520, 700 470 S 860 330, 940 300 S 1060 262, 1100 252" fill="none" stroke="#4FD1E0" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="1100" cy="252" r="16" fill="#4FD1E0"/>
+  <circle cx="1100" cy="252" r="30" fill="none" stroke="#4FD1E0" stroke-opacity="0.4" stroke-width="6"/>
+  <rect x="760" y="140" width="320" height="76" rx="14" fill="#4FD1E0"/>
+  <text x="920" y="192" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="40" font-weight="700" fill="#05090B">+202 today</text>
+  <g font-family="Consolas, monospace" font-size="28" fill="#6e7681" text-anchor="middle">
+    <text x="200" y="774">2024</text><text x="520" y="774">2025.03</text><text x="820" y="774">2025.09</text><text x="1090" y="774">now</text>
+  </g>
+  <text x="56" y="860" font-family="Segoe UI, sans-serif" font-size="34" fill="#e6edf3">73,123 stars</text>
+</svg>

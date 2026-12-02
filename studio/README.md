@@ -58,6 +58,11 @@ npm --prefix studio run render -- --short 12 --api http://localhost:5173 --out ~
 
 - 맨 위 10px 진행 바(`ProgressBar`).
 - 실물 화면 카메라(`camera` in `scenes/Shot.tsx`): 천천히 다가가다가, 4초 넘는 장면은 중간에 8프레임 만에 가까이 당겨 다른 부분을 보여 준다(2~3초마다 화면 리셋).
+### 실물 화면이 없을 때
+
+- signal1 장면에 캡처가 없으면 같은 자리에 자료 카드(`DataCard`: 출처·주제·제목 + 지표 2개 카운트업·막대)를 띄운다.
+- 샘플 props(`fixtures/sample-props-signal1.json`)의 그림은 `fixtures/visuals/*.svg`(예시로 그린 레포·코드·스타 그래프)이고 `node scripts/embed-fixture-visuals.ts` 로 다시 넣는다.
+
 ### 안전 영역 (쇼츠 UI)
 
 위 10%(192px) · 아래 22%(1498px 아래) · 오른쪽 140px(940px 오른쪽)에는 글자를 두지 않는다. 본문은 y 330~1250, 자막 아래 끝은 1470.

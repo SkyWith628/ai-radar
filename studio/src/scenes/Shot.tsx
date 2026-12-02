@@ -2,10 +2,10 @@
 // 참고한 관찰: 조회수 높은 기술 쇼츠는 로고·인트로 없이 숫자 한 줄로 시작하고 실제 화면을 가운데 둔다.
 import type { ReactNode } from 'react'
 import { AbsoluteFill, Easing, Img, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
-import type { RenderBeat } from '../props.ts'
-import { C, FONT, LAYOUT, SAFE, SOURCE_NAME, accentA } from '../tokens.ts'
+import type { RenderBeat, RenderItem } from '../props.ts'
+import { C, FONT, LAYOUT, METRIC_LABEL, SAFE, SOURCE_NAME, TOPIC, accentA } from '../tokens.ts'
 import { DotGrid, enterStyle, fitSize, useEnter, useExit } from './common.tsx'
-import { NUM_RE, countUp } from './Item.tsx'
+import { NUM_RE, countUp, fmtMetric } from './Item.tsx'
 
 const TOP = SAFE.top + 28
 const BOTTOM = LAYOUT.contentBottom
@@ -137,7 +137,7 @@ export function HookOne({ beat, visual, durationInFrames }: { beat: RenderBeat; 
   )
 }
 
-/** 실물 화면 장면. 이미지가 없으면 숫자·문구만 크게 보여 준다. */
+/** 실물 화면 장면. 이미지가 없으면 자료 카드(출처·지표)를, 항목도 없으면 숫자·문구만 크게 보여 준다. */
 export function Shot({ beat, visual, durationInFrames }: { beat: RenderBeat; visual: string | null; durationInFrames: number }) {
   const frame = useCurrentFrame()
   const head = useEnter(0)
@@ -148,12 +148,13 @@ export function Shot({ beat, visual, durationInFrames }: { beat: RenderBeat; vis
   const headline = beat.on_screen || beat.item?.title || ''
   // 숫자에는 단위가 없다("40", "33.9"). 실물 화면이 있으면 문구와 화면이 근거이므로 따로 크게 띄우지 않고,
   // 화면이 없을 때만 문구에 없는 숫자 하나를 크게 보여 준다.
-  const numbers = visual || /\d/.test(headline) ? [] : beat.numbers.slice(0, 1)
+  const numbers = visual || beat.item || /\d/.test(headline) ? [] : beat.numbers.slice(0, 1)
   const count = interpolate(frame, [10, 34], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) })
   const headSize = fitSize(headline, [[8, 116], [12, 100], [16, 88]], 76)
   const longest = Math.max(1, ...numbers.map((n) => [...n].length))
   const numSize = Math.max(64, Math.min(visual ? 112 : 200, Math.floor((numbers.length > 1 ? 400 : 820) / (0.62 * longest))))
   const item = beat.item
+  const card = !visual && item !== null
 
   return (
     <AbsoluteFill style={{ opacity: exit }}>
@@ -166,7 +167,7 @@ export function Shot({ beat, visual, durationInFrames }: { beat: RenderBeat; vis
           height: BOTTOM - TOP,
           display: 'flex',
           flexDirection: 'column',
-          justifyContent: visual ? 'flex-start' : 'center',
+          justifyContent: visual || beat.item ? 'flex-start' : 'center',
           gap: 36,
         }}
       >
@@ -186,6 +187,7 @@ export function Shot({ beat, visual, durationInFrames }: { beat: RenderBeat; vis
           {emphasize(headline)}
         </div>
         {visual && <Frame src={visual} maxHeight={numbers.length ? 540 : 680} from={0} to={durationInFrames} pop={pop} />}
+        {card && item && <DataCard item={item} pop={pop} count={count} />}
         {numbers.length > 0 && (
           <div style={{ ...enterStyle(num), display: 'flex', flexWrap: 'wrap', gap: '8px 48px' }}>
             {numbers.map((n, i) => (
@@ -207,7 +209,7 @@ export function Shot({ beat, visual, durationInFrames }: { beat: RenderBeat; vis
             ))}
           </div>
         )}
-        {item && (
+        {item && !card && (
           <div
             style={{
               ...enterStyle(meta, 12),
@@ -233,4 +235,54 @@ export function Shot({ beat, visual, durationInFrames }: { beat: RenderBeat; vis
 
 export function Backdrop() {
   return <DotGrid alpha={0.035} />
+}
+
+/**
+ * 캡처가 없을 때 빈 화면 대신 띄우는 자료 카드: 출처·제목·주제 + 지표 최대 2개(카운트업, 막대).
+ * 실물 화면처럼 같은 자리에 같은 크기로 튀어나와 장면 구성이 캡처가 있을 때와 같다.
+ */
+export function DataCard({ item, pop, count }: { item: RenderItem; pop: number; count: number }) {
+  const metrics = METRIC_LABEL.map(([k, label]) => [label, item.metrics[k]] as const)
+    .filter((m): m is readonly [string, number] => typeof m[1] === 'number' && m[1] > 0)
+    .slice(0, 2)
+  const max = Math.max(1, ...metrics.map((m) => m[1]))
+  const topic = item.topic ? TOPIC[item.topic] : null
+  return (
+    <div
+      style={{
+        opacity: Math.min(1, pop * 1.4),
+        transform: `scale(${0.9 + 0.1 * pop})`,
+        borderRadius: 20,
+        border: `2px solid ${C.ctrl}`,
+        background: C.panel,
+        boxShadow: `0 24px 80px ${accentA(0.1)}`,
+        padding: '40px 44px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 34,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 18, fontFamily: FONT.mono, fontSize: 40, color: C.sec }}>
+        <span style={{ width: 18, height: 18, borderRadius: '50%', background: C.accent }} />
+        {SOURCE_NAME[item.source] ?? item.source}
+        {topic && (
+          <span style={{ marginLeft: 'auto', fontFamily: FONT.kr, fontSize: 36, color: topic.color, border: `2px solid ${topic.color}`, borderRadius: 999, padding: '2px 22px' }}>
+            {topic.name}
+          </span>
+        )}
+      </div>
+      <div style={{ fontFamily: FONT.mono, fontSize: 54, fontWeight: 500, color: C.strong, wordBreak: 'break-all', lineHeight: 1.15 }}>{item.title}</div>
+      {metrics.map(([label, v]) => (
+        <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontFamily: FONT.mono }}>
+            <span style={{ fontSize: 36, color: C.muted, letterSpacing: '0.08em' }}>{label}</span>
+            <span style={{ fontSize: 72, color: C.accent, fontVariantNumeric: 'tabular-nums' }}>{countUp(fmtMetric(v), count)}</span>
+          </div>
+          <div style={{ height: 14, borderRadius: 7, background: C.track }}>
+            <div style={{ width: `${Math.max(4, (v / max) * 100 * count)}%`, height: '100%', borderRadius: 7, background: C.accent }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
 }
