@@ -6,7 +6,7 @@ import { loadFont as loadPlexKR } from '@remotion/google-fonts/IBMPlexSansKR'
 
 const geist = loadGeist('normal', { weights: ['400', '500', '600'], subsets: ['latin'] })
 const mono = loadGeistMono('normal', { weights: ['400', '500'], subsets: ['latin'] })
-// 한글 글꼴은 유니코드 범위별 파일이 많다(가중치당 약 100개). 웹과 같게 500·600 만.
-const kr = loadPlexKR('normal', { weights: ['500', '600'], subsets: ['korean', 'latin'], ignoreTooManyRequestsWarning: true })
+// 한글 글꼴은 유니코드 범위별 파일이 많다(가중치당 약 100개). 웹과 같게 500·600·700(훅·자막 굵게).
+const kr = loadPlexKR('normal', { weights: ['500', '600', '700'], subsets: ['korean', 'latin'], ignoreTooManyRequestsWarning: true })
 
 export const fontsReady = Promise.all([geist.waitUntilDone(), mono.waitUntilDone(), kr.waitUntilDone()])

@@ -1,10 +1,15 @@
 // 내 생각: 사람이 쓴 한 줄. 격자 없는 단색 바탕 + 흰 세로선으로 AI 요약 장면과 구분한다.
-import { AbsoluteFill } from 'remotion'
+import { AbsoluteFill, useCurrentFrame } from 'remotion'
 import { C, FONT, accentA } from '../tokens.ts'
+import { captionPages } from './Captions.tsx'
 import { Content, Header, enterStyle, fitSize, useEnter, useExit } from './common.tsx'
 
-/** fadeOut=false: 영상의 마지막 장면일 때 끝까지 보여 준다(반복 재생이 검은 화면으로 끊기지 않게). */
-export function Take({ text, durationInFrames, fadeOut = true }: { text: string; durationInFrames: number; fadeOut?: boolean }) {
+/**
+ * fadeOut=false: 영상의 마지막 장면일 때 끝까지 보여 준다(반복 재생이 검은 화면으로 끊기지 않게).
+ * karaoke: 읽는 문장이 이 한 줄과 같을 때 자막 대신 본문 단어를 읽는 순서대로 밝힌다(같은 글이 두 번 뜨지 않게).
+ */
+export function Take({ text, durationInFrames, fadeOut = true, karaoke = false }: { text: string; durationInFrames: number; fadeOut?: boolean; karaoke?: boolean }) {
+  const frame = useCurrentFrame()
   const a = useEnter(0)
   const b = useEnter(5)
   const exit = useExit(durationInFrames, fadeOut)
@@ -45,7 +50,16 @@ export function Take({ text, durationInFrames, fadeOut = true }: { text: string;
               overflowWrap: 'anywhere',
             }}
           >
-            {text}
+            {karaoke
+              ? captionPages(text, durationInFrames)
+                  .flatMap((p) => p.words)
+                  .map((w, i) => (
+                    <span key={i} style={{ color: frame >= w.start ? C.strong : 'rgba(240, 247, 248, 0.32)' }}>
+                      {i > 0 ? ' ' : ''}
+                      {w.text}
+                    </span>
+                  ))
+              : text}
           </div>
         </div>
         <div style={{ ...enterStyle(b), fontFamily: FONT.kr, fontSize: 44, color: C.muted }}>

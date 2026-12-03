@@ -1,6 +1,6 @@
 // STUDIO(쇼츠 0단계) 화면 설정과 계산. 상태 규칙은 backend schemas.py 의 ShortStatus 주석과 같다.
 import { ApiError } from './api'
-import type { Beat, Check, ScriptIn, ScriptOut, ShortStatus } from './types'
+import type { Beat, Check, RenderProps, ScriptIn, ScriptOut, ShortStatus } from './types'
 
 export const SHORT_STATUSES: ShortStatus[] = ['approved', 'scripted', 'reviewed', 'voiced', 'rendered', 'ready', 'published']
 
@@ -173,4 +173,34 @@ export async function copyText(text: string): Promise<boolean> {
       return false
     }
   }
+}
+
+
+/** 숏츠 화면 품질 점검 기준: 훅 화면 문구는 한눈에(한 줄 반), 장면은 이 초를 넘기면 화면 변화가 늦게 느껴진다. */
+export const HOOK_SCREEN_MAX = 18
+export const SCREEN_TEXT_MAX = 16
+export const SLOW_BEAT_S = 8
+
+/**
+ * 렌더 props 로 보는 품질 경고(막지는 않는다). 레퍼런스 숏츠 관찰: 첫 프레임 숫자 훅,
+ * 2~3초마다 화면 리셋, 화면 문구는 짧게, 실물 화면이 가운데.
+ */
+export function qualityHints(p: RenderProps): string[] {
+  const out: string[] = []
+  const hook = p.beats.find((b) => b.kind === 'hook')
+  const hookText = hook ? hook.on_screen || hook.say : ''
+  if (hook && [...hookText].length > HOOK_SCREEN_MAX) out.push(`훅 화면 문구가 ${[...hookText].length}자다. ${HOOK_SCREEN_MAX}자 안이면 첫 프레임에 한눈에 읽힌다`)
+  if (hook && !/\d/.test(hookText)) out.push('훅에 숫자가 없다. 숫자 한 줄로 시작하면 멈춰 보게 할 이유가 생긴다')
+  p.beats.forEach((b, i) => {
+    const sec = b.end_s - b.start_s
+    if (b.kind === 'item' && [...b.on_screen].length > SCREEN_TEXT_MAX) out.push(`장면 ${i}: 화면 문구 ${[...b.on_screen].length}자. 자막과 겹쳐 읽히니 ${SCREEN_TEXT_MAX}자 안으로`)
+    if (b.kind === 'item' && sec > SLOW_BEAT_S) out.push(`장면 ${i}: ${sec.toFixed(1)}초. 길면 장면을 나눠 화면을 한 번 더 바꾼다`)
+  })
+  const items = p.beats.filter((b) => b.kind === 'item').length
+  if (p.format === 'signal1') {
+    const vis = p.visuals?.length ?? 0
+    if (vis === 0) out.push('실물 화면이 없다. 캡처를 올리면 글자만 있는 장면보다 오래 본다')
+    else if (vis < items) out.push(`캡처 ${vis}장을 ${items}장면에 돌려 쓴다. 장면마다 다른 화면이면 덜 지루하다`)
+  }
+  return out
 }
