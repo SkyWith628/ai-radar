@@ -32,26 +32,20 @@ export function emphasize(text: string): ReactNode[] {
 function usePop(delay: number): number {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
-  return spring({ frame: frame - delay, fps, config: { damping: 14, mass: 0.7, stiffness: 160 } })
+  return spring({ frame: frame - delay, fps, config: { damping: 22, mass: 0.8, stiffness: 140 } })
 }
 
-/** 이 길이(프레임)를 넘는 장면은 중간에 한 번 화면을 끊는다(가까이 당겨 다른 곳을 보여 준다). */
-const RESET_MIN = 120
-
 /**
- * 실물 화면 카메라: 천천히 다가가다(켄 번스) 긴 장면은 중간에 8프레임 만에 가까이 당긴다.
- * 숏츠는 2~3초마다 화면이 바뀌어야 시선이 남는다는 관찰을 따른다. 반환: scale · 기준점 y(%).
+ * 실물 화면 카메라: 카드 전체가 장면 내내 아주 천천히(약 3%) 다가오고 살짝 떠오른다.
+ * 캡처 안쪽을 확대하면 글자가 잘려 어색해 보여서, 캡처는 그대로 두고 카드만 움직인다. 반환: scale · y(px).
  */
-export function camera(frame: number, from: number, to: number): { scale: number; originY: number } {
-  const len = Math.max(1, to - from)
-  const f = frame - from
-  if (len < RESET_MIN) {
-    return { scale: interpolate(f, [0, len], [1, 1.1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }), originY: 25 }
-  }
-  const mid = Math.round(len * 0.5)
-  const snap = interpolate(f, [mid, mid + 8], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic) })
-  const drift = interpolate(f, [0, len], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
-  return { scale: 1 + 0.06 * drift + 0.22 * snap, originY: 20 + 40 * snap }
+export function camera(frame: number, from: number, to: number): { scale: number; y: number } {
+  const t = interpolate(frame - from, [0, Math.max(1, to - from)], [0, 1], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+    easing: Easing.inOut(Easing.sin),
+  })
+  return { scale: 1 + 0.03 * t, y: -12 * t }
 }
 
 function Frame({ src, maxHeight, from, to, pop }: { src: string; maxHeight: number; from: number; to: number; pop: number }) {
@@ -61,7 +55,8 @@ function Frame({ src, maxHeight, from, to, pop }: { src: string; maxHeight: numb
     <div
       style={{
         opacity: Math.min(1, pop * 1.4),
-        transform: `scale(${0.9 + 0.1 * pop})`,
+        transform: `translateY(${cam.y + (1 - pop) * 28}px) scale(${(0.94 + 0.06 * pop) * cam.scale})`,
+        transformOrigin: '50% 40%',
         borderRadius: 20,
         overflow: 'hidden',
         border: `2px solid ${C.ctrl}`,
@@ -71,22 +66,10 @@ function Frame({ src, maxHeight, from, to, pop }: { src: string; maxHeight: numb
         display: 'flex',
       }}
     >
-      <Img
-        src={src}
-        style={{
-          width: '100%',
-          height: 'auto',
-          maxHeight,
-          objectFit: 'cover',
-          objectPosition: 'top',
-          transform: `scale(${cam.scale})`,
-          transformOrigin: `50% ${cam.originY}%`,
-        }}
-      />
+      <Img src={src} style={{ width: '100%', height: 'auto', maxHeight, objectFit: 'cover', objectPosition: 'top' }} />
     </div>
   )
 }
-
 /** 훅: 첫 프레임부터 글자가 보인다(진입 애니메이션으로 비워 두지 않는다). 0.8초 뒤 첫 실물 화면이 튀어나온다. */
 export function HookOne({ beat, visual, durationInFrames }: { beat: RenderBeat; visual: string | null; durationInFrames: number }) {
   const frame = useCurrentFrame()

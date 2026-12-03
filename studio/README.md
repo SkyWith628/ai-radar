@@ -57,7 +57,7 @@ npm --prefix studio run render -- --short 12 --api http://localhost:5173 --out ~
 ### 페이싱
 
 - 맨 위 10px 진행 바(`ProgressBar`).
-- 실물 화면 카메라(`camera` in `scenes/Shot.tsx`): 천천히 다가가다가, 4초 넘는 장면은 중간에 8프레임 만에 가까이 당겨 다른 부분을 보여 준다(2~3초마다 화면 리셋).
+- 실물 화면 카메라(`camera` in `scenes/Shot.tsx`): 캡처 안쪽은 확대하지 않고(글자가 잘려 어색했다) 카드 전체가 장면 내내 약 3% 다가오며 살짝 떠오른다. 화면 리셋은 장면을 나눠서 만든다(STUDIO 품질 점검이 8초 넘는 장면을 알려 준다).
 ### 실물 화면이 없을 때
 
 - signal1 장면에 캡처가 없으면 같은 자리에 자료 카드(`DataCard`: 출처·주제·제목 + 지표 2개 카운트업·막대)를 띄운다.
