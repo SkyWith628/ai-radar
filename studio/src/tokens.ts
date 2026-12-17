@@ -50,6 +50,7 @@ export const SOURCE_NAME: Record<SourceId, string> = {
   hn: 'Hacker News',
   reddit: 'Reddit',
   blog: 'Blog',
+  news: '국내 AI 뉴스',
 }
 
 /** 대표 지표 우선순위와 화면 이름(이모지·기호는 글꼴에 없을 수 있어 글자로). */

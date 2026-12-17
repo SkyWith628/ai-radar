@@ -2,7 +2,7 @@
 // web/src/types.ts 와 같은 모양. Remotion 의 Props 제약(Record<string, unknown>) 때문에 interface 대신 type 을 쓴다.
 
 export type TopicId = 'AGENT' | 'RAG' | 'MODEL' | 'SERVE' | 'CV' | 'POLICY' | 'TOOL'
-export type SourceId = 'github' | 'hf' | 'arxiv' | 'hn' | 'reddit' | 'blog'
+export type SourceId = 'github' | 'hf' | 'arxiv' | 'hn' | 'reddit' | 'blog' | 'news'
 
 /** signal3: 항목 1~3개 묶음 / signal1: 항목 1개 + 실물 화면(인트로·마무리 없음). */
 export type ShortFormat = 'signal3' | 'signal1'

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" ?>
+		<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:sy="http://purl.org/rss/1.0/modules/syndication/" xmlns:admin="http://webns.net/mvcb/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+		<channel>
+			<title>AI타임스 - 전체기사</title>
+			<link>https://www.aitimes.com</link>
+			<description>AI타임스</description>
+			<language>ko</language>
+			<copyright>Copyright (c) https://www.aitimes.com All rights reserved</copyright>
+			<lastBuildDate>2026-12-17 19:03:08</lastBuildDate>
+		<item>
+			<title>배경훈 부총리 &quot;모두의 AI, 피클과 연동 고민…미팅 요청 중&quot;</title>
+			<link>https://www.aitimes.com/news/articleView.html?idxno=218527</link>
+			<description><![CDATA[배경훈 부총리 겸 과학기술정보통신부 장관이 대국민 AI 서비스 '모두의 AI'와 AI 에이전트 '피클'의 연동 방안을 검토하겠다고 밝혔다.배 부총리는 지난 15일 CBS 라디오 '박재홍의 한판승부'에 출연해 "피클도 에이전틱 AI 기능을 굉장히 잘 만들어 가고 있어 향후 모두의 AI와 어떻게 연동할지 고민해 보기로 했다"며 이와 관련해 미팅도 요청하고 있다고 말했다.다만 "피클은 대한민국 AI 기술을 쓰고 있지 않다"며 외산 AI를 기반으로 국내용으로 만든 서비스라는 점을 모두의 AI와의 차이로 꼽았다.미국 소재 한국계 스타트업이]]></description>
+			<author><![CDATA[이정환 기자]]></author>
+			<pubDate>2026-12-16 17:06:40</pubDate>
+			</item>
+<item>
+			<title>앤트로픽, 클로드 코드에 실시간 음성 대화 도입...개발자와 말로 협업</title>
+			<link>https://www.aitimes.com/news/articleView.html?idxno=218555</link>
+			<description><![CDATA[앤트로픽이 코딩 에이전트와의 상호작용을 텍스트 입력에서 실시간 음성 대화로 확장했다. 개발자가 자연어로 작업을 지시하면 AI가 이를 수행하고 음성으로 결과를 전달하는 방식으로, 개발 환경에서도 대화형 AI 에이전트 활용이 본격화하는 모습이다.앤트로픽은 16일(현지시간) 코딩 에이전트 '클로드 코드(Claude Code)'에 음성 대화 기능을 추가했다고 밝혔다. 웹과 데스크톱 앱에서 세션 화면의 '클로드와 대화하기(Talk to Claude)'를 선택하면 음성 대화를 시작할 수 있다. 사용자가 구현할 기능이나 수정 사항을 말하면 클로]]></description>
+			<author><![CDATA[박찬 기자]]></author>
+			<pubDate>2026-12-17 18:23:59</pubDate>
+			</item>
+<item>
+			<title>메타, 이미지·동영상 생성 모델 동시 출시...영상 생성 시간 3배로</title>
+			<link>https://www.aitimes.com/news/articleView.html?idxno=218551</link>
+			<description><![CDATA[메타가 개인용 AI 서비스 '뮤즈(Muse)'에 새로운 이미지·동영상 생성 모델을 도입했다. 영상 생성 시간을 기존의 3배인 최대 30초로 늘리고, 여러 장면을 연결하거나 기존 영상을 정밀하게 편집할 수 있도록 했다.메타는 16일(현지시간) 공식 블로그를 통해 이미지 생성 모델 '뮤즈 이미지 2(Muse Image 2)'와 동영상 생성 모델 '뮤즈 비디오 2(Muse Video 2)'를 동시에 공개했다.뮤즈 비디오 2는 720p 해상도로 4~30초 분량의 동영상을 생성하고 영상에 맞춰 음향을 동기화할 수 있다. 생성한 영상에 후속]]></description>
+			<author><![CDATA[박찬 기자]]></author>
+			<pubDate>2026-12-17 18:08:27</pubDate>
+			</item>
+</channel>
+</rss>

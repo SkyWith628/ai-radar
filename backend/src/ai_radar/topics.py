@@ -15,4 +15,4 @@ TOPICS: dict[TopicId, str] = {
 }
 
 ItemKind = Literal["repo", "model", "paper", "post", "release"]
-SourceId = Literal["github", "hf", "arxiv", "hn", "reddit", "blog"]
+SourceId = Literal["github", "hf", "arxiv", "hn", "reddit", "blog", "news"]
