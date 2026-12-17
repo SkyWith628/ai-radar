@@ -81,7 +81,10 @@ async def serve() -> None:
         next_run_time=datetime.now(UTC),  # 시작하자마자 한 번
         max_instances=1,
         coalesce=True,
-        misfire_grace_time=60,
+        # tick 이 조금씩 더 늦게 깨어나 지연이 60초를 넘으면 60초 유예로는 모든 회차가
+        # "missed" 로 버려져 수집이 멈춘다(2026-12-16 실제 발생).
+        # 한 주기 안에만 돌면 늦어도 실행한다.
+        misfire_grace_time=settings.collect_interval_min * 60,
     )
     scheduler.start()
     log.info(

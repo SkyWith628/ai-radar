@@ -21,6 +21,7 @@ from ai_radar.pipeline.collectors.github import (
 )
 from ai_radar.pipeline.collectors.hackernews import HackerNewsCollector
 from ai_radar.pipeline.collectors.hf import HfCollector
+from ai_radar.pipeline.collectors.news import NEWS_FEEDS, KoreanNewsCollector
 from ai_radar.pipeline.collectors.reddit import RedditCollector
 from ai_radar.pipeline.normalize import canonical_url
 
@@ -38,6 +39,14 @@ def test_ai_keyword_filter_uses_word_boundaries() -> None:
     assert is_ai_related("Claude-BugHunter agent skills")
     assert is_ai_related("new LLMs for RAG")
     assert not is_ai_related("cursor/plugins editor extensions")
+
+
+def test_ai_keyword_filter_korean() -> None:
+    # 한글 키워드는 조사가 붙어도 잡히고, AI 와 무관한 글은 거른다.
+    assert is_ai_related("정부, 생성형 서비스 '모두의 AI' 출시")
+    assert is_ai_related("인공지능이 예약까지 대신하는 비서 앱")
+    assert is_ai_related("앤트로픽, 클로드에 음성 대화 도입")
+    assert not is_ai_related("Xorg-Server 26.1.0 - 5년 만의 메이저 릴리스")
     assert not is_ai_related("storage and paragraph tools")
 
 
@@ -228,6 +237,29 @@ async def test_reddit() -> None:
     assert first.published_at is not None
 
 
+# ---------- 국내 AI 뉴스 ----------
+
+
+@respx.mock
+async def test_korean_news_collects_ai_outlets_and_filters_community() -> None:
+    files = {"AI타임스": "news_aitimes.xml", "GeekNews": "news_geeknews.atom"}
+    for feed in NEWS_FEEDS:
+        if feed.name in files:
+            respx.get(feed.url).mock(
+                return_value=httpx.Response(200, content=(FIX / files[feed.name]).read_bytes())
+            )
+        else:
+            respx.get(feed.url).mock(return_value=httpx.Response(503))
+    items = await KoreanNewsCollector().collect()
+    assert {i.source for i in items} == {"news"}
+    # AI타임스는 전문지라 전부(3건), GeekNews 는 AI 글 2건만(무관한 2건은 거른다)
+    assert len(items) == 5
+    titles = [i.title for i in items]
+    assert any("모두의 AI" in t for t in titles)
+    assert not any("Xorg" in t for t in titles)
+    assert all(i.published_at is not None for i in items)
+
+
 # ---------- 블로그 ----------
 
 
@@ -269,8 +301,8 @@ def test_blog_ai_only_filter() -> None:
 
 def test_registry_covers_all_sources() -> None:
     cols = all_collectors()
-    assert {c.name for c in cols} == {"github", "hf", "arxiv", "hn", "reddit", "blog"}
-    assert len(cols) == 8
+    assert {c.name for c in cols} == {"github", "hf", "arxiv", "hn", "reddit", "blog", "news"}
+    assert len(cols) == 9
 
 
 async def test_collect_all_merges_results() -> None:

@@ -10,6 +10,7 @@ from ai_radar.pipeline.collectors.github import (
 )
 from ai_radar.pipeline.collectors.hackernews import HackerNewsCollector
 from ai_radar.pipeline.collectors.hf import HfCollector
+from ai_radar.pipeline.collectors.news import KoreanNewsCollector
 from ai_radar.pipeline.collectors.reddit import RedditCollector
 
 
@@ -24,6 +25,7 @@ def all_collectors() -> list[Collector]:
         HfCollector(),
         RedditCollector(),
         BlogsCollector(),
+        KoreanNewsCollector(),
     ]
 
 

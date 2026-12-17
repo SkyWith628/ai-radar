@@ -35,14 +35,14 @@ PER_FEED = 20
 REQUEST_DELAY_S = 0.5
 
 
-def parse_blog(feed: BlogFeed, xml: str | bytes) -> list[RawItem]:
+def parse_blog(feed: BlogFeed, xml: str | bytes, source: SourceId = "blog") -> list[RawItem]:
     items: list[RawItem] = []
     for e in parse_feed(xml)[:PER_FEED]:
         if feed.ai_only and not is_ai_related(f"{e.title} {e.summary}"):
             continue
         items.append(
             RawItem(
-                source="blog",
+                source=source,
                 external_id=e.id,
                 kind="post",
                 url=e.link,
@@ -57,17 +57,18 @@ def parse_blog(feed: BlogFeed, xml: str | bytes) -> list[RawItem]:
 class BlogsCollector(BaseCollector):
     name: SourceId = "blog"
     label = "blogs"
+    feeds: tuple[BlogFeed, ...] = BLOG_FEEDS
 
     async def _collect(self) -> list[RawItem]:
         out: list[RawItem] = []
         async with make_client() as client:
-            for i, feed in enumerate(BLOG_FEEDS):
+            for i, feed in enumerate(self.feeds):
                 if i:
                     await asyncio.sleep(REQUEST_DELAY_S)
                 try:
                     resp = await fetch(client, feed.url)
                 except Exception:
-                    logger.warning("blog feed failed: %s", feed.name, exc_info=True)
+                    logger.warning("%s feed failed: %s", self.label, feed.name, exc_info=True)
                     continue
-                out.extend(parse_blog(feed, resp.content))
+                out.extend(parse_blog(feed, resp.content, self.name))
         return out

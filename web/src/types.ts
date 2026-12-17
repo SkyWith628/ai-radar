@@ -2,7 +2,7 @@
 
 export type TopicId = 'AGENT' | 'RAG' | 'MODEL' | 'SERVE' | 'CV' | 'POLICY' | 'TOOL'
 
-export type SourceId = 'github' | 'hf' | 'arxiv' | 'hn' | 'reddit' | 'blog'
+export type SourceId = 'github' | 'hf' | 'arxiv' | 'hn' | 'reddit' | 'blog' | 'news'
 
 export type ItemKind = 'repo' | 'model' | 'paper' | 'post' | 'release'
 

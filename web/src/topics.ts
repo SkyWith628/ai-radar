@@ -20,10 +20,11 @@ export const SOURCES: Source[] = [
   { id: 'hn', name: 'Hacker News' },
   { id: 'reddit', name: 'Reddit' },
   { id: 'blog', name: '기업 블로그' },
+  { id: 'news', name: '국내 AI 뉴스' },
 ]
 
 /** 짧은 소스 이름(목록·표 안) */
-export const SRC_SHORT: Record<SourceId, string> = { github: 'GitHub', hf: 'Hugging Face', arxiv: 'arXiv', hn: 'HN', reddit: 'Reddit', blog: 'Blog' }
+export const SRC_SHORT: Record<SourceId, string> = { github: 'GitHub', hf: 'Hugging Face', arxiv: 'arXiv', hn: 'HN', reddit: 'Reddit', blog: 'Blog', news: '국내 뉴스' }
 
 export const RANGES: { id: RangeId; label: string; name: string; hours: number; days: number }[] = [
   { id: '24h', label: '24H', name: '최근 24시간', hours: 24, days: 1 },
